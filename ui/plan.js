@@ -25,7 +25,7 @@ export function walls(ctx, V, obstacles) {
   ctx.fillStyle = C.wall;
   for (const o of obstacles) {
     const ax = Math.max(o[0][0], V.x0 - 1), ay = Math.max(o[0][1], V.y0 - 1), bx = Math.min(o[2][0], V.x1 + 1), by = Math.min(o[2][1], V.y1 + 1);
-    if (ax < bx && ay < by) ctx.fillRect(V.X(ax), V.Y(by), (bx - ax) * V.k, (by - ay) * V.k);
+    if (ax < bx && ay < by) ctx.fillRect(V.X(ax) - 0.3, V.Y(by) - 0.3, (bx - ax) * V.k + 0.6, (by - ay) * V.k + 0.6);
   }
 }
 export function text(ctx, s, x, y, { color = C.muted, size = 12, weight = 500, align = 'center' } = {}) {

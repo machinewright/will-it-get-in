@@ -12,7 +12,7 @@ export function makeView(canvas, scene, dims) {
   const top = scene.ceiling;
   const blocks = scene.blocks.map((b) => ({ x0: Math.max(b.x0, W.x0), x1: Math.min(b.x1, W.x1), y0: Math.max(b.y0, W.y0), y1: Math.min(b.y1, W.y1), zb: b.zb }))
     .filter((b) => b.x1 > b.x0 + 0.01 && b.y1 > b.y0 + 0.01);
-  let mode = 'angled';
+  let mode = 'angled', route = [];
 
   function camera() {
     if (mode === 'above') { // straight down from far away: practically a floor plan, north (+y) up
@@ -28,10 +28,20 @@ export function makeView(canvas, scene, dims) {
     return { eye, f, r, u, dist };
   }
 
+  // How far to zoom and where to centre so that the walls, floor and stairs (and the route, if given) all fit: their
+  // projections are measured at zoom 1, then scaled to the canvas with a margin.
+  function frameFor(cam, w, h) {
+    const pts = [];
+    for (const x of [W.x0, W.x1]) for (const y of [W.y0, W.y1]) for (const z of mode === 'above' ? [0] : [0, top]) pts.push([x, y, z]);
+    if (mode !== 'above') pts.push(...route);
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const p of pts) { const q = sub(p, cam.eye), z = dot(q, cam.f), X = dot(q, cam.r) * cam.dist / z, Y = dot(q, cam.u) * cam.dist / z; a = Math.min(a, X); b = Math.max(b, X); c = Math.min(c, Y); d = Math.max(d, Y); }
+    return { k: 0.94 * Math.min(w / (b - a), h / (d - c)), mx: (a + b) / 2, my: (c + d) / 2 };
+  }
+
   function project(cam, p, w, h) {
-    // The window's size at the camera's distance fills about 85% of the canvas's smaller side.
-    const d = sub(p, cam.eye), z = dot(d, cam.f), k = (mode === 'above' ? 0.92 : 0.78) * Math.min(w, h) * cam.dist / span / z;
-    return [w / 2 + dot(d, cam.r) * k, h / 2 - dot(d, cam.u) * k, z];
+    const d = sub(p, cam.eye), z = dot(d, cam.f), k = cam.dist / z, F = cam.frame;
+    return [w / 2 + (dot(d, cam.r) * k - F.mx) * F.k, h / 2 - (dot(d, cam.u) * k - F.my) * F.k, z];
   }
 
   function prism(x0, x1, y0, y1, z0, z1) {
@@ -56,7 +66,7 @@ export function makeView(canvas, scene, dims) {
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const cam = camera();
+    const cam = camera(); cam.frame = frameFor(cam, w, h);
     const P = (p) => project(cam, p, w, h);
     const poly = (pts, fill, stroke, lw = 1) => {
       ctx.beginPath(); pts.forEach((p, i) => { const q = P(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.closePath();
@@ -65,7 +75,7 @@ export function makeView(canvas, scene, dims) {
     };
     const facing = (f) => { const n = cross(sub(f[1], f[0]), sub(f[2], f[0])); return dot(n, sub(cam.eye, f[0])) > 0; };
     // Floor.
-    poly([[W.x0, W.y0, 0], [W.x1, W.y0, 0], [W.x1, W.y1, 0], [W.x0, W.y1, 0]], '#efe9dc', null);
+    poly([[W.x0, W.y0, 0], [W.x1, W.y0, 0], [W.x1, W.y1, 0], [W.x0, W.y1, 0]], '#fff', null);
     // Stairs: each step as a solid block, then the floor above, drawn back to front.
     if (scene.stairs) {
       const st = scene.stairs, H = st.n * st.rise, xr = st.turn ? W.x1 : st.w;
@@ -73,12 +83,12 @@ export function makeView(canvas, scene, dims) {
       for (let i = 1; i < st.n; i++) solids.push(prism(0, st.w, (i - 1) * st.going, i * st.going, 0, i * st.rise));
       solids.push(prism(0, xr, st.Y0, W.y1, 0, H));
       const fs = solids.flatMap((pr) => pr.filter(facing)).map((f) => ({ f, d: dot(sub(centroid(f), cam.eye), cam.f) })).sort((p, q) => q.d - p.d);
-      for (const { f } of fs) { const up = f.every((p) => p[2] === f[0][2]) && f[0][2] > 0; poly(f, up ? '#e6dcc8' : '#cdbfa5', 'rgba(90,80,64,0.5)'); }
+      for (const { f } of fs) { const up = f.every((p) => p[2] === f[0][2]) && f[0][2] > 0; poly(f, up ? '#eceff4' : '#c9ced8', 'rgba(58,64,76,0.5)'); }
     }
     // Walls: faces turned away first (behind everything), then their footprints.
     const wallFaces = blocks.flatMap((b) => prism(b.x0, b.x1, b.y0, b.y1, b.zb, top).map((f) => ({ f, b })));
-    for (const { f } of wallFaces) if (!facing(f)) poly(f, 'rgba(140,128,108,0.30)', 'rgba(90,80,64,0.35)');
-    for (const b of blocks) if (b.zb === 0) poly([[b.x0, b.y0, 0], [b.x1, b.y0, 0], [b.x1, b.y1, 0], [b.x0, b.y1, 0]], '#b9ad96', null);
+    for (const { f } of wallFaces) if (!facing(f)) poly(f, 'rgba(120,130,148,0.22)', 'rgba(58,64,76,0.35)');
+    for (const b of blocks) if (b.zb === 0) poly([[b.x0, b.y0, 0], [b.x1, b.y0, 0], [b.x1, b.y1, 0], [b.x0, b.y1, 0]], '#3a404c', null);
     if (pose) {
       const { faces, V } = boxFaces(pose);
       // Shadow: the convex hull of the corners on the floor.
@@ -89,14 +99,14 @@ export function makeView(canvas, scene, dims) {
       for (const { f } of order) {
         const n = norm(cross(sub(f[1], f[0]), sub(f[2], f[0])));
         const k = 0.55 + 0.45 * Math.max(0, dot(n, light));
-        poly(f, `rgb(${Math.round(47 * k + 30)},${Math.round(106 * k + 30)},${Math.round(168 * k + 30)})`, '#1d3f66', 1.2);
+        poly(f, `rgb(${Math.round(47 * k + 14)},${Math.round(95 * k + 18)},${Math.round(208 * k + 22)})`, '#1b3d8f', 1.2);
       }
     }
     // Walls facing the camera, over the box, see-through.
-    for (const { f, b } of wallFaces) if (facing(f)) poly(f, b.zb > 0 ? 'rgba(120,96,64,0.45)' : 'rgba(150,138,118,0.12)', 'rgba(80,70,55,0.45)');
+    for (const { f, b } of wallFaces) if (facing(f)) poly(f, b.zb > 0 ? 'rgba(154,106,53,0.4)' : 'rgba(120,130,148,0.10)', 'rgba(58,64,76,0.4)');
   }
 
-  return { draw, setMode: (m) => { mode = m; } };
+  return { draw, setMode: (m) => { mode = m; }, setRoute: (poses) => { route = poses.flatMap((p) => boxFaces(p).V); } };
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
