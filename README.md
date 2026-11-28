@@ -1,12 +1,30 @@
 # Will it get in?
 
-Check a sofa, wardrobe or mattress against the tight spot on the way in (a hallway corner, a door off a hallway, or
-a door between rooms): see whether it gets through, how to carry it (flat, tilted, on its end), and the longest
-one with the same depth and height that would.
+One question, four things that have to get through a tight spot:
+
+- **Furniture** (`/`): a sofa, wardrobe or mattress through a hallway corner, a door or up the stairs, and how to carry it.
+- **Car** (`car/`): into a garage or gateway from a lane, and how to drive it.
+- **Caravan** (`caravan/`): backwards through a gateway, with how much room to spare.
+- **Wheelchair or scooter** (`wheelchair/`): from a hallway through a door, or round a corner. A planning aid, not an assessment.
 
 **Use it:** https://machinewright.github.io/will-it-get-in/
 
-## How it works
+## Layout
+
+- `ui/`: what the pages share. `units.js` (lengths as people type them), `form.js`, `runner.js` (searches in workers; a
+  cancelled run never answers), `plan.js` (drawing), `player.js`, `page.js`, `style.css`.
+- `drive/`: the engine behind the car, caravan and wheelchair pages (`core.js`, `trailer.js`, `mobility.js`), an
+  independent checker (`verify.js`) and their tests (`node drive/test.js`, `test-caravan.js`, `test-mobility.js`).
+  It was developed in machinewright/car-into-garage, whose history has the earlier versions.
+- `src/`: the furniture engine (3D). It shares the look and the form code, not the search: lifting and tilting a box is
+  a different problem from steering one.
+- `wheelchair/model.js`: from the form to the model; `test/wheelchair.test.js` checks that everything solid in the place
+  described is solid in the model.
+
+Tests: `node --test test/*.test.js` (about 7 minutes) and the three above. An edit on any page takes the answer down, so an
+answer is never shown for numbers it wasn't worked out for.
+
+## How the furniture page works
 
 - The furniture is a box; walls are vertical, a door has a header, and there is one ceiling height. Because walls
   are vertical, a box is clear of a wall exactly when the part of it above the wall's bottom, seen from above,
