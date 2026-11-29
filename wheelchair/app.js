@@ -1,7 +1,7 @@
 import { makeForm } from '../ui/form.js';
 import { makeRunner, noRoute } from '../ui/runner.js';
 import { makePage, $, say, sayMore, offer, times, tidyError, clashes } from '../ui/page.js';
-import { makeInput, widened, unlikely, fiddly } from './model.js';
+import { makeInput, widened, unlikely, fiddly, doorInTheWay } from './model.js';
 import * as P from '../ui/plan.js';
 const D = self.DriveIn, M = self.Mobility, runner = makeRunner('worker.js');
 
@@ -29,7 +29,7 @@ function applyType(fill) {
 }
 function applyPlace() {
   const corner = $('pKind').value === 'corner';
-  document.querySelectorAll('.roomOnly').forEach((e) => { e.hidden = corner || (e.id === 'endLabel' && $('hEnd').value === 'on'); });
+  document.querySelectorAll('.roomOnly').forEach((e) => { e.hidden = corner || (e.id === 'endLabel' && $('hEnd').value === 'on') || (e.id === 'openLabel' && !$('hDoor').value.startsWith('out')); });
   $('gName').textContent = corner ? 'Hallway round the corner' : 'Doorway, clear width';
   $('gHint').textContent = corner ? 'Its width, wall to wall' : 'Door open: from the frame to the door';
 }
@@ -43,7 +43,7 @@ const form = makeForm($('form'), { key: 'wheelchair', units: ['cm', 'in'], onEdi
 } });
 const isExample = () => { const t = TYPES[$('dType').value]; return !own && DEV_IDS.every(([id, k]) => t[k] === undefined || Math.abs(form.val(id) - t[k]) < 1e-9); };
 function values() {
-  const v = { kind: TYPES[$('dType').value].kind, place: $('pKind').value, from: $('hA').value, door: $('hDoor').value, end: $('hEnd').value };
+  const v = { kind: TYPES[$('dType').value].kind, place: $('pKind').value, from: $('hA').value, door: $('hDoor').value, open: $('hOpen').value, end: $('hEnd').value };
   for (const id of ['dL', 'dW', 'dWf', 'dLf', 'dA', 'dX', 'hW', 'hG', 'hT', 'hSL', 'hSR', 'hD', 'hE', 'hM']) v[id] = form.val(id);
   return v;
 }
@@ -256,6 +256,15 @@ function show(input, r, by) {
   sayMore(example ? `This is for the example (${sizes}), not yours: enter your own measurements.` : `This is for ${sizes}, on a flat, empty floor. Try it for real before you buy or build.`);
   const steps = describe(input, dev, sc, start, segs);
   page.show({ input, dev, sc, poses, marks: steps.map((s) => Math.min(s.from, poses.length - 1)).concat(poses.length - 1) }, poses.length, steps);
+  // how much of the hallway the turn itself takes up (after the straight drive up to it): nothing asks how long or
+  // how clear the hallway is, so say what this route relies on
+  const used = stretch(dev, sc, poses.slice(steps[1]?.from ?? 0), input.approach === 'left'), thing = input.corner ? 'the corner' : 'the doorway';
+  $('note').textContent = `The turn uses the hallway from ${used.before > 0.02 ? `about ${fmt(used.before, 1)} before ${thing}` : `the near edge of ${thing}`}${used.past > 0.02 ? ` to about ${fmt(used.past, 1)} past it` : ''}. Along that stretch the hallway has to be clear, and as wide as you entered.`;
+}
+// how far before the opening's first edge, and past its second, the outline reaches in these poses
+function stretch(dev, sc, poses, fromLeft) {
+  const xs = poses.flatMap((p) => D.bodyAt(dev, p.x, p.y, p.th)).filter(([, y]) => y > 0).map(([x]) => x), a = Math.min(...xs), b = Math.max(...xs);
+  return fromLeft ? { before: sc.ox - a, past: b - sc.ox - sc.g } : { before: b - sc.ox - sc.g, past: sc.ox - a };
 }
 
 let job = 0, asked = false, last = null;
@@ -267,9 +276,12 @@ function stale(unitsOnly) {
 async function check() {
   const id = ++job; runner.cancel(); last = null; page.clear();
   const bad = form.problem(); if (bad) { say('bad', bad); return; }
-  const odd = unlikely(values()); if (odd) { say('bad', values().door === 'out' && $('pKind').value === 'room' ? 'Not worked out' : 'Check the sizes', odd); if (asked) page.bring(); return; }
+  const odd = unlikely(values()); if (odd) { say('bad', 'Check the sizes', odd); if (asked) page.bring(); return; }
   const input = read();
   try { M.makeDevice(input.dev); } catch (e) { fail(input, { error: tidyError(e) }); if (asked) page.bring(); return; }
+  // an open door across the way in, with too little left to pass: no search can change that
+  const blocked = doorInTheWay(values(), fmt);
+  if (blocked) { last = () => say('bad', 'It can’t get past the open door', doorInTheWay(values(), fmt) + (isExample() ? ' This answer is for the example chair or scooter, not yours.' : '')); last(); if (asked) page.bring(); return; }
   say('', 'Working it out…', 'Usually a few seconds.');
   if (asked) page.bring();
   const r = await search(input);

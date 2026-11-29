@@ -271,7 +271,8 @@ function planBack(car, scene, opts = {}) {
     // parked poses near the opening only (a big yard would otherwise give thousands of starts)
     for (let x = Math.max(scene.xi0, scene.ox - car.L); x <= Math.min(scene.xi1, scene.ox + scene.g + car.L) + 1e-9; x += cell)
       for (let y = -scene.t; y >= -scene.t - Math.min(scene.d, car.L + 2); y -= cell) {
-        if (!inGarage(car, scene, x, y, th) || clearance(car, scene, x, y, th) < margin) continue;
+        // a hair inside, so that the way in, driven forwards with its rounding, still ends wholly inside
+        if (!inGarage(car, scene, x, y, th, 1e-6) || clearance(car, scene, x, y, th) < margin) continue;
         const kk = key(x, y, th); if (seen.has(kk)) continue;
         nodes.push({ x, y, th, g: 0, dir: 0, parent: -1, k: 0, run: 0 });
         seen.set(kk, nodes.length - 1); heap.push({ f: h(x, y, th), i: nodes.length - 1 });
@@ -298,7 +299,10 @@ function planBack(car, scene, opts = {}) {
         if (fin.s > 0) segs.push({ dir: -fin.dir, k: fin.k, s: fin.s });
         for (let j = i; nodes[j].parent >= 0; j = nodes[j].parent) segs.push({ dir: -nodes[j].dir, k: nodes[j].k, s: nodes[j].s });
         const lead = 3, start = advance(x, y, target, -lead, 0);
-        return { ok: true, start, segs: tidy([{ dir: 1, k: 0, s: lead }, ...segs]), expanded, states: nodes.length };
+        // the drive up to here must be clear too (something may stand in the lane, such as an open door); if it
+        // isn't, this pose is not the end and the search goes on
+        if (moveClear(car, scene, ...start, lead, 0, margin))
+          return { ok: true, start, segs: tidy([{ dir: 1, k: 0, s: lead }, ...segs]), expanded, states: nodes.length };
       }
     }
     if (nodes.length > maxStates) return { ok: false, reason: 'cap', expanded, states: nodes.length };

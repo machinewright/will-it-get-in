@@ -48,17 +48,24 @@ function makeDevice({ kind, length: L, width: W, axleFromBack: a, wheelbase: B, 
 }
 
 // Hallway along x (width w); a doorway (clear width g) in the wall at y = 0, the room behind it.
-// door: { hinge: 'left'|'right', leaf } - an inward-opening door standing open at 90 degrees, as a 4 cm thick
-// board from the hinge side of the opening into the room (left = smaller x, as seen from the hallway).
+// door: { hinge: 'left'|'right', leaf, side, flat } - a door standing open, as a board from the hinge side of the
+// opening (left = smaller x, as seen from the hallway). side 'room' (default): it opens into the room and stands
+// at 90 degrees, 4 cm thick. side 'hall': it opens into the hallway; at 90 degrees it stands across the hallway
+// (as far as the wall opposite, at most); with flat: true it is folded right back against the hallway wall beside
+// the opening, where it takes FLAT_DOOR of the hallway's width along its length (the door, and the handle
+// trapped behind it that keeps it off the wall).
 // spaceLeft / spaceRight: room inside beside the opening; depth: how deep the room is (or the far corridor).
 // endLeft / endRight: the hallway ends this far beyond the opening (undefined: it carries on).
+const DOOR_THICK = 0.04, FLAT_DOOR = 0.11;
 function makeHall({ hallWidth, doorWidth, wall = 0.12, spaceLeft = 2, spaceRight = 2, depth = 3, endLeft, endRight, door }) {
   const sc = core.makeScene({ laneWidth: hallWidth, opening: doorWidth, wallThickness: wall, garageDepth: depth, openingX: 0,
     spaceLeft, spaceRight, laneEndLeft: endLeft, laneEndRight: endRight });
   if (door && door.leaf > 0) {
-    const th = 0.04, y0 = -wall - door.leaf, y1 = -wall;
-    sc.obstacles.push(door.hinge === 'right' ? [[doorWidth, y0], [doorWidth + th, y0], [doorWidth + th, y1], [doorWidth, y1]]
-      : [[-th, y0], [0, y0], [0, y1], [-th, y1]]);
+    const right = door.hinge === 'right', box = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    const across = (y0, y1) => (right ? box(doorWidth, doorWidth + DOOR_THICK, y0, y1) : box(-DOOR_THICK, 0, y0, y1));
+    if (door.side !== 'hall') sc.obstacles.push(across(-wall - door.leaf, -wall));
+    else if (!door.flat) sc.obstacles.push(across(0, Math.min(door.leaf, hallWidth)));
+    else sc.obstacles.push(right ? box(doorWidth, doorWidth + door.leaf, 0, FLAT_DOOR) : box(-door.leaf, 0, 0, FLAT_DOOR));
     sc.door = door;
   }
   return sc;
@@ -72,5 +79,5 @@ function opts(dev, extra = {}) {
     ks: dev.kind === 'chair' ? [0, 0.8, -0.8, 1.6, -1.6, 3.2, -3.2, 1 / dev.R, -1 / dev.R] : undefined, ...extra };
 }
 
-if (typeof module !== 'undefined') module.exports = { makeDevice, makeHall, opts };
-if (typeof self !== 'undefined' && typeof module === 'undefined') self.Mobility = { makeDevice, makeHall, opts };
+if (typeof module !== 'undefined') module.exports = { makeDevice, makeHall, opts, FLAT_DOOR };
+if (typeof self !== 'undefined' && typeof module === 'undefined') self.Mobility = { makeDevice, makeHall, opts, FLAT_DOOR };

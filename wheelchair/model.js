@@ -2,6 +2,15 @@
 // test/wheelchair.test.js: each simplification here must make the answer more cautious, never less.
 const LEAF_EXTRA = 0.10; // an open door's leaf is longer than the clear width: the clear width is what is left of it
 const WALL_AROUND_CORNER = 0.12;
+const FLAT = 0.11; // as FLAT_DOOR in drive/mobility.js (test/wheelchair.test.js checks they agree)
+// v.door: 'near' / 'far' (opens into the room, hinged on the side you come from / the far side), 'outnear' / 'outfar'
+// (opens into the hallway; v.open says whether it stands 'square' across the hallway or is folded 'flat' against the
+// hallway wall), 'none'.
+function doorOf(v, left) {
+  if (v.door === 'none') return undefined;
+  const out = v.door.startsWith('out'), near = v.door.endsWith('near');
+  return { hinge: near === left ? 'left' : 'right', leaf: v.hG + LEAF_EXTRA, ...(out ? { side: 'hall', flat: v.open === 'flat' } : {}) };
+}
 export function makeInput(v) {
   const dev = { kind: v.kind, length: v.dL, width: v.dW, axleFromBack: v.dA, frontWidth: v.dWf, frontLength: v.dLf };
   if (v.kind === 'scooter') dev.turnRadius = v.dX / 2;
@@ -16,7 +25,7 @@ export function makeInput(v) {
       // only the part of the room near the door matters: modelling less of it can only make the answer more cautious,
       // but never model more room than there is
       depth: Math.min(v.hD, v.dL + 0.5),
-      door: v.door === 'none' ? undefined : { hinge: (v.door === 'near') === left ? 'left' : 'right', leaf: v.hG + LEAF_EXTRA } };
+      door: doorOf(v, left) };
     if (v.end === 'ends') { if (left) hall.endRight = v.hE; else hall.endLeft = v.hE; }
   }
   return { dev, hall, margin: v.hM, approach: v.from, corner: v.place === 'corner' };
@@ -30,7 +39,19 @@ export function unlikely(v) {
   if (room && out(v.hT, 0.03, 1)) return 'The wall should be between 3 cm and 1 m thick (1 to 39 in). Is it in the right units?';
   if (room && out(v.hD, 0.3, 30)) return 'The room should be between 30 cm and 30 m deep. Is it in the right units?';
   if (room && (v.hSL > 30 || v.hSR > 30 || (v.end === 'ends' && v.hE > 30))) return 'The room beside the doorway and the end of the hallway should be at most 30 m (98 ft). Are they in the right units?';
-  return room && v.door === 'out' ? 'A door that opens into the hallway isn’t covered: standing open, it blocks part of the hallway the turn needs.' : null;
+  if (room && v.door.startsWith('out')) {
+    if (v.open !== 'flat' && v.hW <= v.hG) return 'A door as wide as that doorway can’t stand open at a right angle in a hallway this narrow. A door that stops part-open isn’t covered.';
+    if (v.open === 'flat' && v.door === 'outfar' && v.end === 'ends' && v.hE < v.hG) return 'The hallway ends closer to the doorway than the door is wide, so the door can’t fold back flat there. Choose “at a right angle” if it stands open that way.';
+  }
+  return null;
+}
+// What the page says of a "no" when an open door in the hallway is plainly in the way. Returns a sentence or ''.
+export function doorInTheWay(v, say) {
+  if (v.place !== 'room' || v.door !== 'outnear') return '';
+  const need = v.dW + 2 * v.hM, left = v.open === 'flat' ? v.hW - FLAT : v.hW - (v.hG + LEAF_EXTRA);
+  if (left >= need - 1e-9) return '';
+  return v.open === 'flat' ? `Folded back, the door and its handle take about ${say(FLAT, 1)} of the hallway beside the doorway, leaving ${say(Math.max(0, left), -1)}; the chair or scooter with that gap on both sides needs ${say(need, 1)}.`
+    : `The open door stands across the hallway on the side you come from${left > 0 ? `, leaving about ${say(left, -1)} to pass` : ''}; the chair or scooter with that gap on both sides needs ${say(need, 1)}. If the door can fold right back against the wall, choose that.`;
 }
 // Routes nobody would drive casually: many changes between forward and back, a move of only a few centimetres, or
 // backing and shuffling long before the doorway. moves: the distances between changes of direction, metres.

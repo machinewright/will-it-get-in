@@ -46,6 +46,28 @@ for (const name of ['manual', 'mwd', 'scooter', 'scooter3'])
 // from the right, other gaps, a hallway that ends
 for (const name of ['manual', 'mwd', 'scooter']) for (const margin of [0.02, 0.05])
   check(name, { hallWidth: 1.2, doorWidth: 0.9, wall: 0.12, spaceLeft: 1.5, spaceRight: 1.0, depth: D[name].length + 0.5, endLeft: 0.5, door: { hinge: 'right', leaf: 1.0 } }, { margin, approach: 'right' }, name === 'scooter' ? undefined : true);
+// doors that open into the hallway. Hinged on the far side and standing across the hallway, the door closes the
+// hallway just past the doorway; hinged on the near side it has to be driven round (wide hallway) or it blocks.
+{
+  const room = (hw, door) => ({ hallWidth: hw, doorWidth: 0.86, wall: 0.12, spaceLeft: 1.0, spaceRight: 1.5, depth: 1.65, door });
+  const out = (hinge, flat) => ({ hinge, leaf: 0.96, side: 'hall', flat });
+  for (const name of ['manual', 'mwd']) {
+    check(name, room(1.4, out('right', false)), {}, true);
+    check(name, room(1.2, out('right', true)), {}, true);
+    check(name, room(1.2, out('left', true)), {}, true);
+    check(name, room(2.0, out('left', false)), {}, true);   // room to drive round the open door
+    check(name, room(1.5, out('left', false)), { maxStates: 40000 }, false); // 54 cm left beside the door: no way past
+  }
+  check('scooter', room(1.6, out('right', false)), {}, true);
+  check('scooter', room(1.2, out('left', true)), {}, true);
+  // the backward search on its own must also cope with a door standing in the way of the drive up
+  const d = m.makeDevice(D.mwd), sc = m.makeHall(room(2.0, out('left', false)));
+  const r = c.solve(d, sc, m.opts(d, { backward: true, smoothMs: 300 }));
+  ok(r.ok, 'backward search finds the way round a door across the hallway' + (r.ok ? '' : ` (${r.reason})`));
+  // and a route found with no door there is refused by the checker once the door stands in it
+  const free = m.makeHall(room(2.0)), r0 = c.solve(d, free, m.opts(d, { backward: true, smoothMs: 300 }));
+  ok(r0.ok && !verifyPath(d, sc, c.segPoses(r0.start, r0.segs, 0.1), 0.018).ok, 'a route through where the door stands must fail the check');
+}
 // a front wider than the widest point is refused, not narrowed
 { let threw = false; try { m.makeDevice({ ...D.mwd, frontWidth: 1, frontLength: 0.4 }); } catch { threw = true; } ok(threw, 'front wider than the body must be refused'); }
 // a device wider than the doorway can never get through
