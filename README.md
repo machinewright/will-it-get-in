@@ -20,6 +20,12 @@ One question, four things that have to get through a tight spot:
   a different problem from steering one.
 - `wheelchair/model.js`: from the form to the model; `test/wheelchair.test.js` checks that everything solid in the place
   described is solid in the model (walls, the hallway's end, and the open door, whichever side it opens to).
+- Wheelchair: a narrower part on the way to the doorway (a doorway you come through first, a cupboard) can be entered
+  (`narrow` in `drive/mobility.js`): taken to stay that narrow all the way back, so it can only cost a yes. Both
+  searches start from, or must be reachable straight through, that strip (`scene.entry` in `drive/core.js`).
+- The move check (`moveClear`) passes a move only if it keeps about margin + spacing / 2. Chairs and scooters use a
+  1 cm spacing (cars 4 cm): a 65 cm chair at a 2 cm gap gets its first yes at a 71 cm doorway (74 cm before). The
+  final check of a found route looks closer before refusing it, so routes are no longer lost when steps are merged.
 - After a no, the car, caravan and wheelchair pages can say how wide the opening would need to be
   (`widenUntilOk` in `ui/runner.js`, `test/widen.test.js`): a width at which a way was found, never claimed to be the narrowest.
 - Steps can be tapped on every page; furniture steps carry the pose they begin at (`describe(..., marks)`, `test/step-marks.test.js`).

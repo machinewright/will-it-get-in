@@ -107,7 +107,9 @@ that the outermost point sweeps exactly the circle you measured.</p>
 <p>Then it searches for a way through: forwards and backwards, straight, curving, or turning on the spot, from the hallway
 into the room and also the other way round (a way out, run backwards, is a way in). Every moment of the route is checked
 to keep at least the gap you chose from every wall and from the open door, and the tests check routes again with a
-separate, much finer checker.</p>
+separate, much finer checker. The check errs on the careful side: a way through a long tight stretch is only accepted
+if it keeps about half a centimetre more than your gap, so at a 2 cm gap a doorway less than 5 cm wider than the chair or
+scooter always gets a no.</p>
 <p>Some simplifications, each chosen so that it can only turn a yes into a no: of the room, only a strip is used, as deep
 as your chair or scooter is long plus 50 cm (or the room's real depth, if that's less); an open door is a 4 cm thick
 board standing straight out at 90°, 10 cm longer than the doorway's clear width, because a door is wider than the gap it

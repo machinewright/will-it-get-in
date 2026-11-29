@@ -124,7 +124,7 @@ for (const name of ['scooter', 'scooter3']) {
     const k = (t % 4 < 2 ? 1 / d.R : rnd(1, 4)) * (rnd(0, 1) < 0.5 ? -1 : 1), turn = rnd(0.3, 3), s = turn / Math.abs(k), dir = rnd(0, 1) < 0.5 ? -1 : 1;
     const th0 = rnd(-3, 3), ang = rnd(-3, 3), r = rnd(0.3, 1.0), px = r * Math.cos(ang), py = r * Math.sin(ang), h = rnd(0.005, 0.03);
     const sc = { obstacles: [[[px - h, py - h], [px + h, py - h], [px + h, py + h], [px - h, py + h]]] };
-    if (!c.moveClear(d, sc, 0, 0, th0, dir * s, k, 0.02)) continue;
+    if (!c.moveClear(d, sc, 0, 0, th0, dir * s, k, 0.02, t % 3 ? 0.01 : 0.04)) continue; // both sample spacings in use
     clearCount++;
     const n = Math.max(Math.ceil(turn / 0.0035), Math.ceil(s / 0.001));
     for (let i = 0; i <= n; i++) { const [a, b, th] = c.advance(0, 0, th0, dir * s * i / n, k); if (c.clearance(d, sc, a, b, th) < 0.02 - 1e-9) { bad++; break; } }

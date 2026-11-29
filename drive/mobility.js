@@ -85,9 +85,12 @@ function makeHall({ hallWidth, doorWidth, wall = 0.12, spaceLeft = 2, spaceRight
 }
 
 // Search options suited to small devices (the car defaults are for a 2 m lane and 4 m cars).
+// delta: the move check's sample spacing. A move passes only if it keeps about margin + delta / 2 throughout, so the
+// cars' 4 cm would refuse a 65 cm chair any doorway under 73 cm at a 2 cm gap (measured: first yes at 74 cm, and
+// 71 cm with 1 cm; 4 mm gained one more centimetre for no less work).
 function opts(dev, extra = {}) {
   return { step: 0.1, cell: 0.03, margin: 0.02, headings: 72, turnCost: dev.kind === 'chair' ? 0.15 : 0,
-    shuntCost: 6, maxStates: 300000, delta: +(typeof process !== 'undefined' && process.env.DELTA || 0.01),
+    shuntCost: 6, maxStates: 300000, delta: 0.01,
     // a wheelchair can drive arcs of any radius: offer a few between straight and on the spot
     ks: dev.kind === 'chair' ? [0, 0.8, -0.8, 1.6, -1.6, 3.2, -3.2, 1 / dev.R, -1 / dev.R] : undefined, ...extra };
 }
