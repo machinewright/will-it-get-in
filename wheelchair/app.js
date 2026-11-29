@@ -1,7 +1,7 @@
 import { makeForm } from '../ui/form.js';
 import { makeRunner, noRoute } from '../ui/runner.js';
 import { makePage, $, say, sayMore, offer, times, tidyError, clashes } from '../ui/page.js';
-import { makeInput, widened, unlikely, fiddly, doorInTheWay } from './model.js';
+import { makeInput, widened, unlikely, fiddly, doorInTheWay, weaving } from './model.js';
 import * as P from '../ui/plan.js';
 const D = self.DriveIn, M = self.Mobility, runner = makeRunner('worker.js');
 
@@ -31,7 +31,7 @@ function applyPlace() {
   const corner = $('pKind').value === 'corner';
   document.querySelectorAll('.roomOnly').forEach((e) => { e.hidden = corner || (e.id === 'endLabel' && $('hEnd').value === 'on') || (e.id === 'openLabel' && !$('hDoor').value.startsWith('out')); });
   $('gName').textContent = corner ? 'Hallway round the corner' : 'Doorway, clear width';
-  $('gHint').textContent = corner ? 'Its width, wall to wall' : 'Door open: from the frame to the door';
+  $('gHint').textContent = corner ? 'Its width, wall to wall' : $('hDoor').value.startsWith('out') && $('hOpen').value === 'flat' ? 'Door folded back: from frame to frame' : 'Door open: from the frame to the door';
 }
 // Until someone has put in their own chair, the answer is about the example: say so next to it.
 let own = false;
@@ -113,7 +113,7 @@ const JOBS = [{ backward: true, offset: [0, 0, 0] }, { backward: true, offset: [
 // grace 0: only "is there a way?"
 async function search(input, grace = 3000) {
   const res = await runner.run(JOBS.map((j) => ({ dev: input.dev, hall: input.hall, margin: input.margin, approach: input.approach, ...j })), { grace });
-  for (const r of res) if (r.ok) { r.shunts = realShunts(r.segs); r.fiddly = fiddly({ shunts: r.shunts, moves: moveLengths(r.segs), early: earliest(input, r) }); }
+  for (const r of res) if (r.ok) { r.shunts = realShunts(r.segs); r.fiddly = fiddly({ shunts: r.shunts, moves: moveLengths(r.segs), early: earliest(input, r), weave: Math.max(0, ...movesOf(r.segs).map(weaving)) }); }
   return res.filter((r) => r.ok).sort((a, b) => a.fiddly - b.fiddly || a.shunts - b.shunts || a.cost - b.cost)[0] ?? noRoute(res);
 }
 // a turn on the spot (only chairs: k = 1/R = 100 per metre; no scooter turns tighter than ~8) is the same motion
@@ -135,6 +135,12 @@ function spinsJoin(segs) {
   return out;
 }
 
+// the moves after the drive along the hallway: runs of segments without a change between forward and back
+function movesOf(segs) {
+  const out = [];
+  for (const g of spinsJoin(segs[0].k === 0 && segs[0].dir > 0 ? segs.slice(1) : segs)) { const l = out.at(-1); if (l && l[0].dir === g.dir) l.push(g); else out.push([g]); }
+  return out;
+}
 // distances driven between changes of direction, after the drive along the hallway
 function moveLengths(segs) {
   const rest = spinsJoin(segs[0].k === 0 && segs[0].dir > 0 ? segs.slice(1) : segs), out = [];
@@ -249,7 +255,7 @@ function show(input, r, by) {
   const hard = r.fiddly;
   say(tight || hard ? 'warn' : 'good', by ? `On paper, it would get ${what} ${width}` : hard ? `Possible on paper, but only with fiddly driving` : `${tight ? 'Only just, on paper' : 'Yes, on paper'}: it gets ${what}`,
     `${n === 0 ? 'In one go, without backing up.' : `Changing between forward and back ${times(n)}.`} The closest it comes to a wall or the door is about ${fmt(gap, -1)}.`);
-  if (hard) sayMore('It needs several changes of direction or moves of only a few centimetres. Don’t count on this in daily life.');
+  if (hard) sayMore('It needs several changes of direction, moves of only a few centimetres, or steering to and fro within one move. Don’t count on this in daily life.');
   if (by) sayMore('That’s the narrowest width tried where a way was found. Real life needs more room, so allow more before you build.');
   else if (tight) sayMore('That’s very tight: real steering is never this exact, and knuckles, feet and bags need room too. Try a bigger gap to keep, to see whether a more forgiving way exists.');
   const sizes = `${input.dev.kind === 'scooter' ? 'a scooter' : 'a chair'} ${fmt(dev.W)} wide and ${fmt(dev.L)} long, a hallway ${fmt(sc.w)} wide and ${input.corner ? `${fmt(sc.g)} round the corner` : `a doorway ${fmt(sc.g)} wide`}`;
@@ -259,7 +265,7 @@ function show(input, r, by) {
   // how much of the hallway the turn itself takes up (after the straight drive up to it): nothing asks how long or
   // how clear the hallway is, so say what this route relies on
   const used = stretch(dev, sc, poses.slice(steps[1]?.from ?? 0), input.approach === 'left'), thing = input.corner ? 'the corner' : 'the doorway';
-  $('note').textContent = `The turn uses the hallway from ${used.before > 0.02 ? `about ${fmt(used.before, 1)} before ${thing}` : `the near edge of ${thing}`}${used.past > 0.02 ? ` to about ${fmt(used.past, 1)} past it` : ''}. Along that stretch the hallway has to be clear, and as wide as you entered.`;
+  $('note').textContent = `The turn uses the hallway from ${used.before > 0.02 ? `about ${fmt(used.before, 1)} before ${thing}` : `the near edge of ${thing}`}${used.past > 0.02 ? ` to about ${fmt(used.past, 1)} past it` : ''}, after you have come straight along the hallway as in step 1. Along that stretch, and on the way to it, the hallway has to be clear and as wide as you entered.`;
 }
 // how far before the opening's first edge, and past its second, the outline reaches in these poses
 function stretch(dev, sc, poses, fromLeft) {
@@ -276,7 +282,7 @@ function stale(unitsOnly) {
 async function check() {
   const id = ++job; runner.cancel(); last = null; page.clear();
   const bad = form.problem(); if (bad) { say('bad', bad); return; }
-  const odd = unlikely(values()); if (odd) { say('bad', 'Check the sizes', odd); if (asked) page.bring(); return; }
+  const odd = unlikely(values()); if (odd) { say('bad', /units\?$/.test(odd) ? 'Check the sizes' : 'About the door', odd); if (asked) page.bring(); return; }
   const input = read();
   try { M.makeDevice(input.dev); } catch (e) { fail(input, { error: tidyError(e) }); if (asked) page.bring(); return; }
   // an open door across the way in, with too little left to pass: no search can change that

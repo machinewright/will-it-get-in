@@ -22,6 +22,9 @@ function check(name, hp, extra = {}, expect) {
   const P = c.segPoses(start, segs, 0.1), end = P.at(-1);
   const v = verifyPath(d, sc, P, (extra.margin ?? 0.02) - 0.002);
   ok(v.ok, `${label} verify ${JSON.stringify(v)}`);
+  // the route must be one you can get onto: straight along the hallway for 10 m up to its first pose
+  const [sx, sy, sth] = start, far = c.advance(sx, sy, sth, -10, 0);
+  ok(verifyPath(d, sc, [{ x: far[0], y: far[1], th: sth, dir: 1, k: 0 }, { x: sx, y: sy, th: sth, dir: 1, k: 0 }], (extra.margin ?? 0.02) - 0.002).ok, `${label} the drive up to the start is blocked`);
   ok(c.inGarage(d, sc, end.x, end.y, end.th), `${label} ends in the room`);
   // negative control: the same route through a doorway only 4 cm wider than the device must fail
   const g2 = d.W + 0.04;
@@ -58,6 +61,9 @@ for (const name of ['manual', 'mwd', 'scooter']) for (const margin of [0.02, 0.0
     check(name, room(2.0, out('left', false)), {}, true);   // room to drive round the open door
     check(name, room(1.5, out('left', false)), { maxStates: 40000 }, false); // 54 cm left beside the door: no way past
   }
+  // just room to pass the door's tip: any route must start before the door, not beside it (review finding)
+  D.scooterT = { kind: 'scooter', length: 1.25, width: 0.6, axleFromBack: 0.2, turnRadius: 1.2, frontWidth: 0.4, frontLength: 0.45 };
+  for (const hw of [1.57, 1.61]) check('scooterT', { hallWidth: hw, doorWidth: 0.82, wall: 0.12, spaceLeft: 1, spaceRight: 1.5, depth: 1.75, door: { hinge: 'left', leaf: 0.92, side: 'hall', flat: false } }, { maxStates: 150000 });
   check('scooter', room(1.6, out('right', false)), {}, true);
   check('scooter', room(1.2, out('left', true)), {}, true);
   // the backward search on its own must also cope with a door standing in the way of the drive up

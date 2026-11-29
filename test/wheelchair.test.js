@@ -1,6 +1,6 @@
 // The wheelchair page's simplifications must never make the answer less cautious than the place described.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { createRequire } from 'node:module';
-import { makeInput, widened, unlikely, fiddly, doorInTheWay } from '../wheelchair/model.js';
+import { makeInput, widened, unlikely, fiddly, doorInTheWay, weaving } from '../wheelchair/model.js';
 const require = createRequire(import.meta.url), D = require('../drive/core.js'), M = require('../drive/mobility.js');
 const base = { kind: 'chair', place: 'room', from: 'left', door: 'near', end: 'on', dL: 1.1, dW: 0.64, dA: 0.55, dWf: 0.45, dLf: 0.35, dX: 2.4, hW: 1, hG: 0.82, hT: 0.12, hSL: 1, hSR: 1.5, hD: 3, hE: 0.2, hM: 0.02 };
 const scene = (v) => M.makeHall(makeInput({ ...base, ...v }).hall);
@@ -55,16 +55,25 @@ test('widening never takes room away in one part, and never adds room elsewhere'
 });
 test('slips of unit or digit are asked about, ordinary sizes are not', () => {
   assert.equal(unlikely(base), null); assert.equal(unlikely({ ...base, place: 'corner', hT: 0, hD: 0 }), null);
-  for (const v of [{ hG: 2.08 }, { hG: 0.082 }, { hW: 10 }, { hM: 2 }, { hT: 1.2 }, { hD: 300 }, { door: 'outnear', open: 'square', hW: 0.8 }, { door: 'outfar', open: 'flat', end: 'ends', hE: 0.3 }]) assert.ok(unlikely({ ...base, ...v }), JSON.stringify(v));
+  for (const v of [{ hG: 2.08 }, { hG: 0.082 }, { hW: 10 }, { hM: 2 }, { hT: 1.2 }, { hD: 300 }, { door: 'outnear', open: 'square', hW: 0.8 }, { door: 'outfar', open: 'square', hW: 0.9 }, { door: 'outfar', open: 'flat', end: 'ends', hE: 0.3 }, { door: 'outfar', open: 'flat', end: 'ends', hE: 0.9 }, { door: 'out' }]) assert.ok(unlikely({ ...base, ...v }), JSON.stringify(v));
 });
 test('fiddly routes are told apart', () => {
   assert.equal(fiddly({ shunts: 2, moves: [0.5, 0.4], early: 0.5 }), false);
+  // one move: left 9°, right 15°, left 15°, straight, right 5° (a route the search really gave) is steering to and fro
+  const arc = (deg, side, dir = 1) => ({ dir, k: side * dir * 1.6, s: deg * Math.PI / 180 / 1.6 }), S = { dir: 1, k: 0, s: 0.3 };
+  assert.equal(weaving([arc(9, 1), arc(15, -1), arc(15, 1), S, arc(5, -1)]), 3);
+  assert.equal(weaving([arc(14, 1), arc(78, -1), S, arc(73, -1)]), 1, 'swinging out before the turn is one swap');
+  assert.equal(weaving([arc(90, -1), arc(3, 1), arc(12, -1)]), 0, 'a 3° wobble is not a swap');
+  assert.equal(weaving([arc(20, 1, -1), arc(20, -1, -1), arc(20, 1, -1), arc(20, -1, -1)]), 3, 'backing up counts the same');
+  assert.equal(fiddly({ shunts: 0, moves: [1], early: 0, weave: 3 }), true); assert.equal(fiddly({ shunts: 0, moves: [1], early: 0, weave: 2 }), false);
   for (const r of [{ shunts: 3, moves: [1, 1, 1, 1], early: 0 }, { shunts: 1, moves: [1, 0.1], early: 0 }, { shunts: 0, moves: [1], early: 7.4 }]) assert.equal(fiddly(r), true);
 });
 test('doors into the hallway: allowed, and a certain no is said without a search', () => {
   const say = (m) => `${Math.round(m * 100)} cm`;
-  for (const v of [{ door: 'outnear', open: 'square', hW: 1.2 }, { door: 'outfar', open: 'flat' }, { door: 'outfar', open: 'flat', end: 'ends', hE: 0.9 }]) assert.equal(unlikely({ ...base, ...v }), null);
+  for (const v of [{ door: 'outnear', open: 'square', hW: 1.2 }, { door: 'outfar', open: 'flat' }, { door: 'outfar', open: 'flat', end: 'ends', hE: 0.93 }, { door: 'outfar', open: 'square', hW: 0.93 }]) assert.equal(unlikely({ ...base, ...v }), null);
   assert.equal(M.FLAT_DOOR, 0.11);
+  // wherever a square door is accepted, the model's board is the whole leaf: never cut short by the wall opposite
+  for (const hW of [0.93, 1.2]) { const o = scene({ door: 'outfar', open: 'square', hW }).obstacles.at(-1); assert.ok(Math.abs(o[2][1] - o[0][1] - 0.92) < 1e-9); }
   // square across a 1.2 m hallway: 1.2 - 0.92 leaves 28 cm; the chair needs 64 + 2 + 2
   assert.match(doorInTheWay({ ...base, door: 'outnear', open: 'square', hW: 1.2 }, say), /leaving about 28 cm.*needs 68 cm/);
   assert.equal(doorInTheWay({ ...base, door: 'outnear', open: 'square', hW: 1.6 }, say), '');

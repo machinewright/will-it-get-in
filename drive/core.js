@@ -299,9 +299,11 @@ function planBack(car, scene, opts = {}) {
         if (fin.s > 0) segs.push({ dir: -fin.dir, k: fin.k, s: fin.s });
         for (let j = i; nodes[j].parent >= 0; j = nodes[j].parent) segs.push({ dir: -nodes[j].dir, k: nodes[j].k, s: nodes[j].s });
         const lead = 3, start = advance(x, y, target, -lead, 0);
-        // the drive up to here must be clear too (something may stand in the lane, such as an open door); if it
-        // isn't, this pose is not the end and the search goes on
-        if (moveClear(car, scene, ...start, lead, 0, margin))
+        // the whole drive up to here must be clear too, from as far away as a forward search would start (something
+        // may stand in the lane, such as an open door: a pose just past it can't be driven to in a straight line);
+        // if it isn't, this pose is not the end and the search goes on
+        const far = Math.max(lead, target === 0 ? x - (xMin + 2) : xMax - 2 - x);
+        if (moveClear(car, scene, ...advance(x, y, target, -far, 0), far, 0, margin))
           return { ok: true, start, segs: tidy([{ dir: 1, k: 0, s: lead }, ...segs]), expanded, states: nodes.length };
       }
     }

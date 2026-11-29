@@ -39,23 +39,34 @@ export function unlikely(v) {
   if (room && out(v.hT, 0.03, 1)) return 'The wall should be between 3 cm and 1 m thick (1 to 39 in). Is it in the right units?';
   if (room && out(v.hD, 0.3, 30)) return 'The room should be between 30 cm and 30 m deep. Is it in the right units?';
   if (room && (v.hSL > 30 || v.hSR > 30 || (v.end === 'ends' && v.hE > 30))) return 'The room beside the doorway and the end of the hallway should be at most 30 m (98 ft). Are they in the right units?';
+  if (room && v.door === 'out') return 'Choose which side the door is hinged on: it opens into the hallway.'; // from a link made before hinge sides were asked
   if (room && v.door.startsWith('out')) {
-    if (v.open !== 'flat' && v.hW <= v.hG) return 'A door as wide as that doorway can’t stand open at a right angle in a hallway this narrow. A door that stops part-open isn’t covered.';
-    if (v.open === 'flat' && v.door === 'outfar' && v.end === 'ends' && v.hE < v.hG) return 'The hallway ends closer to the doorway than the door is wide, so the door can’t fold back flat there. Choose “at a right angle” if it stands open that way.';
+    // the leaf is taken as 10 cm longer than the clear width: where that can't stand square or lie flat, it would stop part-open
+    if (v.open !== 'flat' && v.hW < v.hG + LEAF_EXTRA) return 'The door of a doorway that wide can’t stand open at a right angle in a hallway this narrow: it would stop part-open against the wall opposite, and a part-open door isn’t covered.';
+    if (v.open === 'flat' && v.door === 'outfar' && v.end === 'ends' && v.hE < v.hG + LEAF_EXTRA) return 'The hallway ends too close to the doorway for the door to fold back flat there. Choose “at a right angle” if it stands open that way.';
   }
   return null;
 }
 // What the page says of a "no" when an open door in the hallway is plainly in the way. Returns a sentence or ''.
 export function doorInTheWay(v, say) {
   if (v.place !== 'room' || v.door !== 'outnear') return '';
-  const need = v.dW + 2 * v.hM, left = v.open === 'flat' ? v.hW - FLAT : v.hW - (v.hG + LEAF_EXTRA);
+  const need = Math.min(v.dW, v.dL) + 2 * v.hM, left = v.open === 'flat' ? v.hW - FLAT : v.hW - (v.hG + LEAF_EXTRA);
   if (left >= need - 1e-9) return '';
   return v.open === 'flat' ? `Folded back, the door and its handle take about ${say(FLAT, 1)} of the hallway beside the doorway, leaving ${say(Math.max(0, left), -1)}; the chair or scooter with that gap on both sides needs ${say(need, 1)}.`
     : `The open door stands across the hallway on the side you come from${left > 0 ? `, leaving about ${say(left, -1)} to pass` : ''}; the chair or scooter with that gap on both sides needs ${say(need, 1)}. If the door can fold right back against the wall, choose that.`;
 }
 // Routes nobody would drive casually: many changes between forward and back, a move of only a few centimetres, or
 // backing and shuffling long before the doorway. moves: the distances between changes of direction, metres.
-export const fiddly = ({ shunts, moves, early }) => shunts >= 3 || moves.some((s) => s < 0.15) || early > 2;
+// weave: the most times any one move swaps between turning left and turning right (see weaving below).
+export const fiddly = ({ shunts, moves, early, weave = 0 }) => shunts >= 3 || moves.some((s) => s < 0.15) || early > 2 || weave >= 3;
+// How often one move (segments {dir, k, s} driven without changing between forward and back) swaps between turning
+// left and turning right. Turns under 4 degrees count as straight. Swinging out once before a turn is ordinary
+// driving (one swap); three swaps is steering to and fro.
+export function weaving(move) {
+  let n = 0, last = 0;
+  for (const g of move) { if (g.s * Math.abs(g.k) * 180 / Math.PI < 4) continue; const side = Math.sign(g.dir * g.k); if (last && side !== last) n++; last = side; }
+  return n;
+}
 // Widen the doorway equally on both sides (room unchanged), or, round a corner, widen both legs by the same amount.
 export function widened(input, by) {
   const h = input.hall;

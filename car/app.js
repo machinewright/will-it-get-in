@@ -132,6 +132,7 @@ function show(input, r, widenedTo) {
   const n = r.shunts, how = segs.at(-1).dir > 0 ? 'forwards' : 'in reverse', poses = D.segPoses(start, segs, PIECE), steps = describe(car, sc, start, segs);
   say('good', widenedTo ? `It would get in with an opening ${fmtW(widenedTo, 1)} wide` : 'Yes, it gets in',
     n === 0 ? `${how === 'forwards' ? 'Forwards' : 'In reverse'}, in one go.` : `${how === 'forwards' ? 'Nose first' : 'Back first'}, switching between forward and reverse ${times(n)}.`);
+  if (widenedTo) sayMore('That is the narrowest opening tried at which a way was found, not a proven narrowest. Allow more before you build.');
   if (widenedTo && input.grew) sayMore('That is wider than the garage is inside now: the garage would have to be at least as wide as its opening.');
   const t = tiny(r);
   if (t || n >= 5) sayMore(`Very tight: ${t ? `${t === 1 ? 'one move is' : t + ' moves are'} shorter than half a metre` : `that’s ${n} switches`}, which takes centimetre-accurate driving. Real life needs more room: try a bigger gap to keep (say ${fmt(0.15)}) to see a more forgiving way, if there is one.`);
