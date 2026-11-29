@@ -33,6 +33,14 @@ check('corolla', 's', { laneWidth: 8, opening: 3.2, spaceLeft: 0.1, spaceRight: 
 }
 // impossible: gateway narrower than the caravan plus the gaps
 check('xc90', 'm', { laneWidth: 10, opening: 2.25, spaceLeft: 0.3, spaceRight: 0.3, garageDepth: 9 }, { approach: 'left' }, 'too narrow (must be no)');
+// the measured narrow end (stated on the page): 2.2 m caravan, 10 m lane, 5 cm gap. A way at 2.56 m, none at 2.40 m
+check('xc90', 'm', { laneWidth: 10, opening: 2.56, spaceLeft: 0.3, spaceRight: 0.3, garageDepth: 9 }, { approach: 'left' }, 'narrow end 2.56');
+{
+  const before = yes;
+  ok(before >= 5, 'narrow end 2.56 should be a yes');
+  check('xc90', 'm', { laneWidth: 10, opening: 2.40, spaceLeft: 0.3, spaceRight: 0.3, garageDepth: 9 }, { approach: 'left' }, 'narrow end 2.40 (must be no)');
+  ok(yes === before, 'narrow end 2.40: the page says no way is found here');
+}
 ok(yes >= 4, `expected at least 4 routes, got ${yes}`);
 console.log(yes, 'routes checked;', fail ? `${fail} FAILED` : 'all passed');
 process.exit(fail ? 1 : 0);
