@@ -116,8 +116,11 @@ function fail(input, r, triedWidth) {
   const { car: c, scene: s, margin: m } = input, w = c.width + 2 * m;
   const why = clashes([['The lane', s.laneWidth, w, 'the car with that gap on both sides'], ['The opening', s.opening, w, 'the car with that gap on both sides'],
     ], fmtW) || (!input.drive && s.garageDepth < c.length + m ? `Parked straight, the car with that gap behind it needs ${fmtW(c.length + m, 1)} of depth; the garage has ${fmtW(s.garageDepth, -1)}.` : '');
-  if (why) say('bad', 'No way found to get it in', why);
-  else if (r.reason === 'start') say('bad', 'No way found to line the car up in the lane', 'Not with that gap on both sides.');
+  if (why) {
+    say('bad', 'No way found to get it in', why);
+    // only the opening is plainly too narrow: a wider one may cure it
+    if (s.laneWidth >= w - 1e-9 && (input.drive || s.garageDepth >= c.length + m)) offer('How wide would the opening need to be?', () => widen(input));
+  } else if (r.reason === 'start') say('bad', 'No way found to line the car up in the lane', 'Not with that gap on both sides.');
   else {
     if (r.reason === 'garage') say('bad', 'No way found to park it inside', 'Parked straight, it comes too close to something for that gap. Check the widths, the room beside the opening and the depth.');
     else if (r.reason === 'cap') say('bad', 'No way found before the search gave up', 'It reached its size limit before finishing, so this is a weaker no.');
@@ -125,14 +128,15 @@ function fail(input, r, triedWidth) {
     offer('How wide would the opening need to be?', () => widen(input));
   }
 }
-function show(input, r, widenedTo) {
+function show(input, r, widenedTo, plain) {
   const car = D.makeCar(input.car), sc = D.makeScene(input.scene), segs = r.segs.map((s) => ({ ...s }));
   let start = r.start; // show the last 2.5 m before the first manoeuvre, not the whole lane
   if (segs[0].k === 0 && segs[0].s > 2.5) { start = D.advance(...start, segs[0].dir * (segs[0].s - 2.5), 0); segs[0].s = 2.5; }
   const n = r.shunts, how = segs.at(-1).dir > 0 ? 'forwards' : 'in reverse', poses = D.segPoses(start, segs, PIECE), steps = describe(car, sc, start, segs);
   say('good', widenedTo ? `It would get in with an opening ${fmtW(widenedTo, 1)} wide` : 'Yes, it gets in',
     n === 0 ? `${how === 'forwards' ? 'Forwards' : 'In reverse'}, in one go.` : `${how === 'forwards' ? 'Nose first' : 'Back first'}, switching between forward and reverse ${times(n)}.`);
-  if (widenedTo) sayMore('That is the narrowest opening tried at which a way was found, not a proven narrowest. Allow more before you build.');
+  if (widenedTo) sayMore(plain ? 'That is the narrowest opening tried at which a way without centimetre-work was found (no move under half a metre, fewer than five switches). It is not a proven narrowest: allow more before you build.'
+    : 'No easier way was found up to a metre wider. That is the narrowest opening tried at which any way was found, not a proven narrowest.');
   if (widenedTo && input.grew) sayMore('That is wider than the garage is inside now: the garage would have to be at least as wide as its opening.');
   const t = tiny(r);
   if (t || n >= 5) sayMore(`Very tight: ${t ? `${t === 1 ? 'one move is' : t + ' moves are'} shorter than half a metre` : `that’s ${n} switches`}, which takes centimetre-accurate driving. Real life needs more room: try a bigger gap to keep (say ${fmt(0.15)}) to see a more forgiving way, if there is one.`);
@@ -164,16 +168,21 @@ function widened(input, g) {
   const s = input.scene, d = (g - s.opening) / 2;
   return { ...input, grew: !input.drive && d > Math.min(s.spaceLeft, s.spaceRight) + 1e-9, scene: { ...s, opening: g, openingX: -d, spaceLeft: Math.max(0, s.spaceLeft - d), spaceRight: Math.max(0, s.spaceRight - d) } };
 }
+// First look for a width with a way that is easy to drive (no move under half a metre, fewer than five switches); only
+// if there is none within a metre, settle for any way at all.
+const easy = (r) => r.ok && tiny(r) === 0 && r.shunts < 5;
 async function widen(input) {
   const id = ++job; last = null; page.clear(); say('', 'Trying wider openings…', 'This can take a minute.');
-  const lo = input.scene.opening;
-  const w = await widenUntilOk(lo, [Math.round((lo + 1) * 100) / 100], 0.015, async (g) => {
+  const lo = input.scene.opening, his = [Math.round((lo + 1) * 100) / 100];
+  const probe = (good) => async (g) => {
     say('', 'Trying wider openings…', `Now ${fmtW(g)}.`);
     const r = await search(widened(input, g));
-    return id === job ? r : null;
-  });
+    return id !== job ? null : good(r) ? r : { ...r, ok: false };
+  };
+  let w = await widenUntilOk(lo, his, 0.015, probe(easy)), plain = true;
+  if (w && !w.ok && !w.result.error) { plain = false; w = await widenUntilOk(lo, his, 0.015, probe((r) => r.ok)); }
   if (!w || id !== job) return;
-  last = w.ok ? () => show(widened(input, w.width), w.result, w.width) : () => fail(input, w.result, w.tried); last();
+  last = w.ok ? () => show(widened(input, w.width), w.result, w.width, plain) : () => fail(input, w.result, w.tried); last();
 }
 $('form').addEventListener('submit', (e) => { e.preventDefault(); asked = true; check(); });
 $('share').addEventListener('click', () => form.share($('share')));
