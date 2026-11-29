@@ -19,7 +19,10 @@ One question, four things that have to get through a tight spot:
 - `src/`: the furniture engine (3D). It shares the look and the form code, not the search: lifting and tilting a box is
   a different problem from steering one.
 - `wheelchair/model.js`: from the form to the model; `test/wheelchair.test.js` checks that everything solid in the place
-  described is solid in the model.
+  described is solid in the model (walls, the hallway's end, and the open door, whichever side it opens to).
+- After a no, the car, caravan and wheelchair pages can say how wide the opening would need to be
+  (`widenUntilOk` in `ui/runner.js`, `test/widen.test.js`): a width at which a way was found, never claimed to be the narrowest.
+- Steps can be tapped on every page; furniture steps carry the pose they begin at (`describe(..., marks)`, `test/step-marks.test.js`).
 
 Tests: `node --test test/*.test.js` (about 7 minutes) and the three above. An edit on any page takes the answer down, so an
 answer is never shown for numbers it wasn't worked out for.
