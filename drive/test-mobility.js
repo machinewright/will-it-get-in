@@ -25,7 +25,8 @@ function check(name, hp, extra = {}, expect) {
   // the route must be one you can get onto: straight along the hallway for 10 m up to its first pose
   const [sx, sy, sth] = start, far = c.advance(sx, sy, sth, -10, 0);
   ok(verifyPath(d, sc, [{ x: far[0], y: far[1], th: sth, dir: 1, k: 0 }, { x: sx, y: sy, th: sth, dir: 1, k: 0 }], (extra.margin ?? 0.02) - 0.002).ok, `${label} the drive up to the start is blocked`);
-  ok(c.inGarage(d, sc, end.x, end.y, end.th), `${label} ends in the room`);
+  // (the route's own end is wholly inside; these poses are re-derived in 10 cm pieces, so allow their rounding)
+  ok(c.inGarage(d, sc, end.x, end.y, end.th, -1e-9), `${label} ends in the room`);
   // negative control: the same route through a doorway only 4 cm wider than the device must fail
   const g2 = d.W + 0.04;
   const shifted = m.makeHall({ ...hp, doorWidth: g2, spaceLeft: (hp.spaceLeft ?? 2) + (hp.doorWidth - g2) / 2, spaceRight: (hp.spaceRight ?? 2) + (hp.doorWidth - g2) / 2 });
@@ -73,6 +74,34 @@ for (const name of ['manual', 'mwd', 'scooter']) for (const margin of [0.02, 0.0
   // and a route found with no door there is refused by the checker once the door stands in it
   const free = m.makeHall(room(2.0)), r0 = c.solve(d, free, m.opts(d, { backward: true, smoothMs: 300 }));
   ok(r0.ok && !verifyPath(d, sc, c.segPoses(r0.start, r0.segs, 0.1), 0.018).ok, 'a route through where the door stands must fail the check');
+}
+// routes that used to be lost: found by the search step by step, then refused when neighbouring steps were merged
+// and the usual sample spacing fell differently. The final check now looks closer before refusing (see feasible).
+check('mwd', { hallWidth: 1, doorWidth: 0.92, wall: 0.12, spaceLeft: 1, spaceRight: 1.5, depth: 1.65, door: { hinge: 'left', leaf: 1.02 } }, { backward: false, approach: 'right', offset: [0.5, 0.5, 0.5], smoothMs: 300 }, true);
+check('mwd', { hallWidth: 1.2, doorWidth: 0.84, wall: 0.12, spaceLeft: 1, spaceRight: 1.5, depth: 1.65, door: { hinge: 'left', leaf: 0.94 } }, { backward: true, smoothMs: 300 }, true);
+// looking closer must not mean looking away: straight in through a doorway, the final check passes with 3 mm more
+// than the gap to keep on each side, and refuses with 1 mm less
+{
+  const d = m.makeDevice(D.manual), margin = 0.02, route = [{ dir: 1, k: 0, s: 3.2 }];
+  const straightIn = (g) => c.feasible(d, m.makeHall({ hallWidth: 3, doorWidth: g, wall: 0.12, spaceLeft: 1, spaceRight: 1, depth: 3 }), [g / 2, 1.5, -Math.PI / 2], route, margin);
+  ok(straightIn(d.W + 2 * margin + 0.006), 'straight in with 3 mm more than the gap on each side must pass the final check');
+  ok(!straightIn(d.W + 2 * margin - 0.002), 'straight in with 1 mm less than the gap on each side must fail the final check');
+}
+// a narrower part on the way to the doorway (a doorway you come through first, a cupboard): the route must come
+// straight through it (check() drives the 10 m up to the start against the same walls)
+{
+  const hall = (narrow, hw = 1.2) => ({ hallWidth: hw, doorWidth: 0.86, wall: 0.12, spaceLeft: 1.2, spaceRight: 1.2, depth: 1.75, narrow });
+  for (const name of ['mwd', 'scooter']) for (const from of ['left', 'right']) for (const [at, dist] of [['door', 0.5], ['mid', 0], ['far', 0.5]])
+    check(name, hall({ from, width: 0.8, dist, at }), { approach: from }, true);
+  // too narrow to come through with the gap on both sides (65 + 2 + 2 > 68): no, from either search, at once
+  for (const backward of [true, false]) {
+    const d = m.makeDevice(D.mwd), r = c.solve(d, m.makeHall(hall({ from: 'left', width: 0.68, dist: 0.5, at: 'mid' })), m.opts(d, { backward }));
+    ok(!r.ok && r.reason === 'start' && !(r.states > 10), `a narrower part the chair can't pass is a no before any search (${r.reason}, ${r.states})`);
+  }
+  // the checker sees the narrower part: a way found in the plain hallway that uses its width fails once the part is there
+  const d = m.makeDevice(D.scooter), r0 = c.solve(d, m.makeHall(hall(undefined, 1.6)), m.opts(d, { backward: false, smoothMs: 300 }));
+  const tight = m.makeHall(hall({ from: 'left', width: 0.66, dist: 0, at: r0.ok && r0.start[1] > 0.8 ? 'door' : 'far' }, 1.6));
+  ok(r0.ok && !verifyPath(d, tight, c.segPoses(r0.start, r0.segs, 0.1), 0.018).ok, 'a route through where the narrower part stands must fail the check');
 }
 // a front wider than the widest point is refused, not narrowed
 { let threw = false; try { m.makeDevice({ ...D.mwd, frontWidth: 1, frontLength: 0.4 }); } catch { threw = true; } ok(threw, 'front wider than the body must be refused'); }

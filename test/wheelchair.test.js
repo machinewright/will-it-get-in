@@ -9,6 +9,12 @@ function solid(v, x, y) {
   v = { ...base, ...v };
   const s = v.from === 'left' ? 1 : -1, u = s > 0 ? x : v.hG - x; // u: along the way you travel, from the doorway's first edge
   if (y >= v.hW) return true;
+  // a narrower part on the way: before it ends (hNd short of the doorway's first edge), only hN of the width is open,
+  // on the doorway's side, in the middle, or on the opposite side
+  if (v.narrow && v.narrow !== 'no' && y > 0 && u <= -v.hNd) {
+    const from = v.narrow === 'door' ? 0 : v.narrow === 'far' ? v.hW - v.hN : (v.hW - v.hN) / 2;
+    if (y < from || y > from + v.hN) return true;
+  }
   // a door that opens into the hallway: at least as long as the clear width and 3 cm thick, standing across the
   // hallway from the doorway's edge on its hinge side, or folded back along the hallway wall beyond that edge
   if (v.door.startsWith('out') && y > 0) {
@@ -23,12 +29,32 @@ const inModel = (sc, x, y) => sc.obstacles.some((o) => x >= o[0][0] - 1e-9 && x 
 test('everything solid in the place described is solid in the model', () => {
   let n = 0;
   for (const from of ['left', 'right']) for (const end of ['on', 'ends']) for (const [door, open] of [['near'], ['far'], ['none'], ['outnear', 'square'], ['outfar', 'square'], ['outnear', 'flat'], ['outfar', 'flat']]) for (const hD of [0.9, 1.4, 3]) {
-    const v = { from, end, door, open, hD }, sc = scene(v);
+    const v = { from, end, door, open, hD, ...(hD === 1.4 ? { narrow: ['door', 'mid', 'far'][n % 3], hN: 0.7, hNd: [0, 0.4, 1.3][(n >> 2) % 3] } : {}) }, sc = scene(v);
     for (let x = -3.013; x < 4; x += 0.017) for (let y = -4.011; y < 1.5; y += 0.017) if (solid(v, x, y)) { n++; assert.ok(inModel(sc, x, y), `${JSON.stringify(v)} at ${x}, ${y}`); }
   }
   assert.ok(n > 10000);
   // without its door, the same check must fail: the door is really being looked at
   for (const open of ['square', 'flat']) { const v = { door: 'outnear', open }, sc = scene({ door: 'none' }); let miss = 0; for (let x = -1; x < 1; x += 0.01) for (let y = 0.005; y < 1; y += 0.01) if (solid(v, x, y) && !inModel(sc, x, y)) miss++; assert.ok(miss > 20, open); }
+});
+test('a narrower part on the way is where the form says, and only there', () => {
+  for (const from of ['left', 'right']) for (const narrow of ['door', 'mid', 'far']) for (const hNd of [0, 0.5]) for (const place of ['room', 'corner']) {
+    const v = { place, from, narrow, hN: 0.7, hNd, hW: 1.1, door: 'none' }, sc = scene(v), s = from === 'left' ? 1 : -1, at = (u) => (s > 0 ? u : 0.82 - u); // base doorway: 0.82 wide
+    const y0 = narrow === 'door' ? 0 : narrow === 'far' ? 0.4 : 0.2;
+    for (const u of [-hNd - 0.01, -hNd - 3, -hNd - 40]) {
+      assert.ok(!inModel(sc, at(u), y0 + 0.35), 'the way through is open'); // middle of the open part
+      if (y0 > 0.01) assert.ok(inModel(sc, at(u), y0 - 0.01)); if (y0 < 0.39) assert.ok(inModel(sc, at(u), y0 + 0.71));
+    }
+    for (const y of [0.01, 0.55, 1.09]) assert.ok(!inModel(sc, at(-hNd + 0.01), y), 'full width once it has ended');
+    assert.deepEqual(sc.entry.map((t) => +t.toFixed(9)), [y0, +(y0 + 0.7).toFixed(9)]);
+  }
+  // not narrower, or switched off: no trace of it in the model
+  for (const v of [{ narrow: 'no', hN: 0.7, hNd: 0.5 }, {}]) { const sc = scene({ ...v, door: 'none' }); assert.equal(sc.obstacles.length, 6); assert.equal(sc.entry, undefined); }
+  assert.match(unlikely({ ...base, narrow: 'mid', hN: 1.0, hNd: 0.5 }), /as wide as the hallway/);
+  assert.match(unlikely({ ...base, narrow: 'mid', hN: 8, hNd: 0.5 }), /units\?$/); assert.match(unlikely({ ...base, narrow: 'mid', hN: 0.8, hNd: 50 }), /units\?$/);
+  assert.equal(unlikely({ ...base, narrow: 'mid', hN: 0.8, hNd: 0 }), null); assert.equal(unlikely({ ...base, narrow: 'no', hN: 8, hNd: 99 }), null);
+  // widening the doorway brings its edge closer to the narrower part, which stays put (and never past it)
+  const r = makeInput({ ...base, narrow: 'mid', hN: 0.8, hNd: 0.5 });
+  assert.ok(Math.abs(widened(r, 0.2).hall.narrow.dist - 0.4) < 1e-9); assert.equal(widened(makeInput({ ...base, narrow: 'mid', hN: 0.8, hNd: 0.05 }), 0.2).hall.narrow.dist, 0);
 });
 test('the open door is on the side said, and longer than the clear width', () => {
   for (const from of ['left', 'right']) for (const door of ['near', 'far']) {

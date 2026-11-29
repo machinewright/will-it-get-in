@@ -59,6 +59,9 @@ occupational therapist. <a href="#how">What it assumes</a></p>
     <label class="f wide roomOnly"><span class="name">The door</span><select id="hDoor"><option value="near" selected>opens into the room, hinged on the side you come from</option><option value="far">opens into the room, hinged on the far side</option><option value="outnear">opens into the hallway, hinged on the side you come from</option><option value="outfar">opens into the hallway, hinged on the far side</option><option value="none">no door, or it opens flat against a wall inside the room</option><option value="out" hidden disabled>opens into the hallway (choose the hinge side)</option></select></label>
     <label class="f wide roomOnly" id="openLabel"><span class="name">Open, the door</span><span class="hint">As it will stand while you go through</span><select id="hOpen"><option value="square" selected>stands at a right angle, across the hallway</option><option value="flat">folds right back, flat against the hallway wall</option></select></label>
     <label class="f wide"><span class="name">Coming along the hallway, the doorway or corner is</span><select id="hA"><option value="left" selected>on your right</option><option value="right">on your left</option></select></label>
+    <label class="f wide"><span class="name">On the way there, the hallway</span><span class="hint">A doorway you come through first, a cupboard, a chimney breast</span><select id="hNarrow"><option value="no" selected>is no narrower</option><option value="door">is narrower: the way through is on the side of the doorway or corner</option><option value="mid">is narrower: the way through is in the middle</option><option value="far">is narrower: the way through is on the opposite side</option></select></label>
+    <label class="f narrowOnly"><span class="name"><b class="tag">H</b>Width there</span><span class="hint">Clear width at its narrowest</span><span class="inp"><input id="hN" data-len="0.8" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
+    <label class="f narrowOnly"><span class="name"><b class="tag">J</b>Where it ends</span><span class="hint">From where the hallway is full width to the nearer edge of the doorway or corner</span><span class="inp"><input id="hNd" data-len="0.5" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
     <label class="f wide roomOnly"><span class="name">Beyond the doorway, the hallway</span><select id="hEnd"><option value="on" selected>carries on</option><option value="ends">ends</option></select></label>
     <label class="f wide roomOnly" id="endLabel"><span class="name"><b class="tag">G</b>Hallway end</span><span class="hint">How far past the doorway’s far edge</span><span class="inp"><input id="hE" data-len="0.2" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
     <label class="f wide"><span class="name">Gap to keep</span><span class="hint">From every wall and the door, all the way</span><span class="inp"><input id="hM" data-len="0.02" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
@@ -90,6 +93,7 @@ occupational therapist. <a href="#how">What it assumes</a></p>
   (<a href="https://www.pridemobility.com/go-go-travel-mobility/go-go-elite-traveller-gen-3/specifications.asp">specifications</a>).
   If the answer here is close, measure your own.</li>
   <li><strong>The hallway</strong> at its narrowest near the turn, including radiators, coat hooks and furniture that stick out.
+  If it is narrower only further back, where you come from, enter that as the narrower part on the way instead, with how far before the doorway it ends.
   <strong>The doorway</strong> with the door open as far as it goes: from the frame to the face of the open door (frame to frame, if the door folds right back out of the opening).</li>
 </ul>
 
@@ -110,8 +114,12 @@ board standing straight out at 90°, 10 cm longer than the doorway's clear width
 leaves; a door that opens into the hallway is the same board standing across the hallway, or, folded right back,
 a strip 11 cm thick along the hallway wall beside the doorway (the door, and the handle behind it that keeps it off
 the wall); round a corner, the whole chair or scooter has to end at least a wall's thickness (12 cm) past the corner.</p>
-<p>Other things it simply assumes, and they can make a yes wrong: the hallway is straight and no narrower all along
-the part your route uses; the room is an empty box, so a bed, a basin or a radiator near the door isn't there; a
+<p>If the hallway is narrower on the way (a doorway you come through first, a cupboard), you can enter that: the
+page then takes it to be that narrow all the way back from where it ends, and you come straight through it. A short
+narrowing is easier than that, never harder.</p>
+<p>Other things it simply assumes, and they can make a yes wrong: you come straight along the hallway, so a bend just
+before the doorway isn't covered; apart from a narrower part you entered, the hallway is no narrower all along the part
+your route uses; the room is an empty box, so a bed, a basin or a radiator near the door isn't there; a
 door that stops part-open, short of 90°, isn't covered, and nor is opening or closing the door from the chair; the door handle doesn't stick out into the gap;
 the floor is flat; nobody is walking behind to push; and a wheelchair turns exactly about the middle of its drive wheels.</p>
 <p>A plausibility check against measurements of real people: the IDeA Center's study of wheeled mobility for the US Access

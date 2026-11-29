@@ -28,6 +28,9 @@ export function makeInput(v) {
       door: doorOf(v, left) };
     if (v.end === 'ends') { if (left) hall.endRight = v.hE; else hall.endLeft = v.hE; }
   }
+  // v.narrow: on the way to the doorway the hallway is only v.hN wide, as far as v.hNd before the doorway's (or the
+  // corner's) nearer edge; the way through is on the doorway's 'door' side, in the 'mid'dle or on the 'far' side
+  if (v.narrow && v.narrow !== 'no' && v.hN < v.hW) hall.narrow = { from: v.from, width: v.hN, dist: v.hNd, at: v.narrow };
   return { dev, hall, margin: v.hM, approach: v.from, corner: v.place === 'corner' };
 }
 // Sizes that are probably a slip of unit or digit. Returns a sentence, or null.
@@ -35,6 +38,10 @@ export function unlikely(v) {
   const room = v.place === 'room', out = (x, a, b) => !(x >= a && x <= b);
   if (out(v.hW, 0.5, 4)) return 'The hallway should be between 50 cm and 4 m wide (20 to 157 in). Is it in the right units?';
   if (out(v.hG, 0.4, room ? 2 : 4)) return room ? 'The doorway should be between 40 cm and 2 m wide (16 to 79 in). Is it in the right units?' : 'The hallway round the corner should be between 40 cm and 4 m wide (16 to 157 in). Is it in the right units?';
+  if (v.narrow && v.narrow !== 'no') {
+    if (out(v.hN, 0.4, 4) || v.hNd > 30) return 'The narrower part should be between 40 cm and 4 m wide (16 to 157 in), and end at most 30 m (98 ft) before the turn. Are they in the right units?';
+    if (v.hN >= v.hW) return 'The narrower part on the way is entered as wide as the hallway or wider. Enter its clear width, or choose “is no narrower”.';
+  }
   if (v.hM > 0.5) return 'The gap to keep should be at most 50 cm (20 in). Is it in the right units?';
   if (room && out(v.hT, 0.03, 1)) return 'The wall should be between 3 cm and 1 m thick (1 to 39 in). Is it in the right units?';
   if (room && out(v.hD, 0.3, 30)) return 'The room should be between 30 cm and 30 m deep. Is it in the right units?';
@@ -72,7 +79,8 @@ export function widened(input, by) {
   const h = input.hall;
   if (input.corner) return { ...input, hall: { ...h, hallWidth: h.hallWidth + by, doorWidth: h.doorWidth + by } };
   const d = by / 2;
-  return { ...input, hall: { ...h, doorWidth: h.doorWidth + by, spaceLeft: Math.max(0, h.spaceLeft - d), spaceRight: Math.max(0, h.spaceRight - d),
+  // the narrower part on the way stays where it is: the doorway's edge comes closer to it
+  return { ...input, hall: { ...h, narrow: h.narrow && { ...h.narrow, dist: Math.max(0, h.narrow.dist - d) }, doorWidth: h.doorWidth + by, spaceLeft: Math.max(0, h.spaceLeft - d), spaceRight: Math.max(0, h.spaceRight - d),
     endLeft: h.endLeft === undefined ? undefined : Math.max(0, h.endLeft - d), endRight: h.endRight === undefined ? undefined : Math.max(0, h.endRight - d),
     door: h.door ? { ...h.door, leaf: h.door.leaf + by } : undefined } };
 }

@@ -182,6 +182,9 @@ function plan(car, scene, opts = {}) {
   const margin = opts.margin ?? 0.05, step = opts.step ?? 0.3, cell = opts.cell ?? 0.1;
   const nTh = opts.headings ?? 72, steerCost = opts.steerCost ?? 1.5, shuntCost = opts.shuntCost ?? 20, maxStates = opts.maxStates ?? 400000;
   const minRun = opts.minRun ?? 0; // shortest move between two switches of direction (and the last move)
+  // sample spacing of the move check (see moveClear): a move passes only if it keeps about margin + delta / 2, so
+  // 4 cm (cars, with their 5 cm margin and metres of room) costs a chair in a doorway 2 cm a side; mobility.js asks for less
+  const delta = opts.delta;
   const xMin = scene.ox - 12 - car.L, xMax = scene.ox + scene.g + 12 + car.L;
   const ks = opts.ks ?? [-1, -0.5, 0, 0.5, 1].map(f => f / car.R);
   // near-spin turns (wheelchairs): cap the turn per step at maxTurn; cars never reach the cap (unchanged)
@@ -194,7 +197,10 @@ function plan(car, scene, opts = {}) {
   else {
     starts = [];
     const from = opts.approach ?? 'left';
-    for (let y = scene.w / 2; y > car.W / 2; y -= cell) for (const yy of y === scene.w / 2 ? [y] : [y, scene.w - y]) {
+    // rows across the lane, or across scene.entry = [from, to], the part of its width that is open far back where
+    // you come from (mobility.js: a narrower stretch on the way)
+    const [lo, hi] = scene.entry ?? [0, scene.w], mid = (lo + hi) / 2;
+    for (let y = mid; y > lo + car.W / 2; y -= cell) for (const yy of y === mid ? [y] : [y, lo + hi - y]) {
       if (from !== 'right') starts.push([xMin + 2, yy, 0]);
       if (from !== 'left') starts.push([xMax - 2, yy, Math.PI]);
     }
@@ -233,7 +239,7 @@ function plan(car, scene, opts = {}) {
       const g = n.g + sk + turnCost * Math.abs(k) * sk + (n.dir && n.dir !== dir ? shuntCost : 0) + (k !== n.k ? steerCost : 0);
       const j = seen.get(kk);
       if (j !== undefined && (nodes[j].closed || nodes[j].g <= g)) continue;
-      if (!moveClear(car, scene, n.x, n.y, n.th, dir * sk, k, margin, undefined, c0)) continue;
+      if (!moveClear(car, scene, n.x, n.y, n.th, dir * sk, k, margin, delta, c0)) continue;
       nodes.push({ x, y, th, g, dir, parent: i, k, s: sk, run: dir === n.dir ? n.run + sk : sk });
       seen.set(kk, nodes.length - 1);
       heap.push({ f: g + h(x, y, th), i: nodes.length - 1 });
@@ -251,6 +257,9 @@ function planBack(car, scene, opts = {}) {
   const margin = opts.margin ?? 0.05, step = opts.step ?? 0.3, cell = opts.cell ?? 0.1;
   const nTh = opts.headings ?? 72, steerCost = opts.steerCost ?? 1.5, shuntCost = opts.shuntCost ?? 20, maxStates = opts.maxStates ?? 400000;
   const minRun = opts.minRun ?? 0; // shortest move between two switches of direction (and the last move)
+  // sample spacing of the move check (see moveClear): a move passes only if it keeps about margin + delta / 2, so
+  // 4 cm (cars, with their 5 cm margin and metres of room) costs a chair in a doorway 2 cm a side; mobility.js asks for less
+  const delta = opts.delta;
   const xMin = scene.ox - 12 - car.L, xMax = scene.ox + scene.g + 12 + car.L;
   const ks = opts.ks ?? [-1, -0.5, 0, 0.5, 1].map(f => f / car.R);
   // near-spin turns (wheelchairs): cap the turn per step at maxTurn; cars never reach the cap (unchanged)
@@ -263,9 +272,13 @@ function planBack(car, scene, opts = {}) {
     return Math.round(x / cell + off[0]) + ',' + Math.round(y / cell + off[1]) + ',' + a;
   };
   const ys = (x, y, th) => bodyAt(car, x, y, th).map(p => p[1]);
-  const inLane = (x, y, th) => { const v = ys(x, y, th); return Math.min(...v) >= margin && Math.max(...v) <= scene.w - margin; };
+  // the strip of the lane you come along: all of its width, or scene.entry where it is narrower far back (a pose
+  // outside that strip can't be driven to in a straight line, so it is no place to end; the drive-up check below
+  // would refuse it anyway, this only keeps the search from wandering there)
+  const [lo, hi] = scene.entry ?? [0, scene.w];
+  const inLane = (x, y, th) => { const v = ys(x, y, th); return Math.min(...v) >= lo + margin && Math.max(...v) <= hi - margin; };
   const hw = opts.hWeight ?? 2;
-  const h = (x, y, th) => hw * Math.max(0, margin - Math.min(...ys(x, y, th)));
+  const h = (x, y, th) => { const v = ys(x, y, th); return hw * (Math.max(0, lo + margin - Math.min(...v)) + (scene.entry ? Math.max(0, Math.max(...v) - (hi - margin)) : 0)); };
   const nodes = [], heap = new Heap(), seen = new Map();
   for (const th of [-Math.PI / 2, Math.PI / 2])
     // parked poses near the opening only (a big yard would otherwise give thousands of starts)
@@ -278,6 +291,8 @@ function planBack(car, scene, opts = {}) {
         seen.set(kk, nodes.length - 1); heap.push({ f: h(x, y, th), i: nodes.length - 1 });
       }
   if (!nodes.length) return { ok: false, reason: 'garage' };
+  // a way in ends its drive-up lying along the lane inside that strip: if the car is too wide for it, there is none
+  if (scene.entry && hi - lo < car.W + 2 * margin) return { ok: false, reason: 'start', states: 0 };
   let expanded = 0;
   while (heap.size) {
     const { i } = heap.pop(); const n = nodes[i];
@@ -290,7 +305,7 @@ function planBack(car, scene, opts = {}) {
       else if (Math.abs(d) < Math.PI / 3) for (const k of ks.filter(k => k !== 0).sort((u, v) => Math.abs(v) - Math.abs(u))) {
         const sl = d / k, dir = Math.sign(sl);
         const e = advance(n.x, n.y, n.th, sl, k);
-        if (inLane(...e) && moveClear(car, scene, n.x, n.y, n.th, sl, k, margin)) { fin = { dir, k, s: Math.abs(sl) }; break; }
+        if (inLane(...e) && moveClear(car, scene, n.x, n.y, n.th, sl, k, margin, delta)) { fin = { dir, k, s: Math.abs(sl) }; break; }
       }
       if (fin) {
         // forward-time route: lane pose -> ... -> parked pose
@@ -303,7 +318,7 @@ function planBack(car, scene, opts = {}) {
         // may stand in the lane, such as an open door: a pose just past it can't be driven to in a straight line);
         // if it isn't, this pose is not the end and the search goes on
         const far = Math.max(lead, target === 0 ? x - (xMin + 2) : xMax - 2 - x);
-        if (moveClear(car, scene, ...advance(x, y, target, -far, 0), far, 0, margin))
+        if (moveClear(car, scene, ...advance(x, y, target, -far, 0), far, 0, margin, delta))
           return { ok: true, start, segs: tidy([{ dir: 1, k: 0, s: lead }, ...segs]), expanded, states: nodes.length };
       }
     }
@@ -317,7 +332,7 @@ function planBack(car, scene, opts = {}) {
       const g = n.g + sk + turnCost * Math.abs(k) * sk + (n.dir && n.dir !== dir ? shuntCost : 0) + (k !== n.k ? steerCost : 0);
       const j = seen.get(kk);
       if (j !== undefined && (nodes[j].closed || nodes[j].g <= g)) continue;
-      if (!moveClear(car, scene, n.x, n.y, n.th, dir * sk, k, margin, undefined, c0)) continue;
+      if (!moveClear(car, scene, n.x, n.y, n.th, dir * sk, k, margin, delta, c0)) continue;
       nodes.push({ x, y, th, g, dir, parent: i, k, s: sk, run: dir === n.dir ? n.run + sk : sk });
       seen.set(kk, nodes.length - 1);
       heap.push({ f: g + h(x, y, th), i: nodes.length - 1 });
@@ -385,7 +400,10 @@ function evalSegs(car, scene, start, segs, margin, delta = 0.04) {
 function feasible(car, scene, start, segs, margin) {
   let [x, y, th] = start;
   for (const { dir, k, s } of segs) {
-    if (!moveClear(car, scene, x, y, th, dir * s, k, margin)) return false;
+    // moveClear's bound holds for any sample spacing, and a finer one is only less wasteful. A move the search passed
+    // in its own steps can fail at the usual spacing once neighbouring steps are merged (the samples fall elsewhere
+    // and the route keeps barely more than the margin): look closer before calling it blocked.
+    if (![0.04, 0.01, 0.0025].some(delta => moveClear(car, scene, x, y, th, dir * s, k, margin, delta))) return false;
     [x, y, th] = advance(x, y, th, dir * s, k);
   }
   return inGarage(car, scene, x, y, th);
@@ -420,7 +438,7 @@ function patternSearch(segs, f, idx, steps = [0.6, 0.3, 0.15, 0.05, 0.02], maxEv
 function smooth(car, scene, start, segs0, margin, opts = {}) {
   // the vehicle model: a plain car by default; trailer.js passes one for a car towing a caravan
   const M = opts.model ?? {
-    evalSegs: (st, sg) => evalSegs(car, scene, st, sg, margin),
+    evalSegs: (st, sg) => evalSegs(car, scene, st, sg, margin, opts.delta),
     feasible: (st, sg) => feasible(car, scene, st, sg, margin),
     advance: (p, d, k) => advance(...p, d, k),
   };
@@ -497,7 +515,7 @@ function solve(car, scene, opts = {}) {
     if (!r.ok) return { ok: false, reason: r.reason, states: r.states };
     const P = r.path.poses; start = [P[0].x, P[0].y, P[0].th]; raw = toSegments(P); states = r.states;
   }
-  const segs = smooth(car, scene, start, raw, opts.margin ?? 0.05, { ms: opts.smoothMs ?? 1500 });
+  const segs = smooth(car, scene, start, raw, opts.margin ?? 0.05, { ms: opts.smoothMs ?? 1500, delta: opts.delta });
   // never hand on a route that steers tighter than the car can or fails the search's own sound check
   if (!segs.every(g => Number.isFinite(g.s) && g.s >= 0 && Math.abs(g.k) <= 1 / car.R * (1 + 1e-9))) return { ok: false, reason: 'internal', states: 0 };
   if (!feasible(car, scene, start, segs, opts.margin ?? 0.05)) return { ok: false, reason: 'internal', states: 0 };

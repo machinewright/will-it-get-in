@@ -57,11 +57,24 @@ function makeDevice({ kind, length: L, width: W, axleFromBack: a, wheelbase: B, 
 // spaceLeft / spaceRight: room inside beside the opening; depth: how deep the room is (or the far corridor).
 // endLeft / endRight: the hallway ends this far beyond the opening (undefined: it carries on).
 const DOOR_THICK = 0.04, FLAT_DOOR = 0.11;
-function makeHall({ hallWidth, doorWidth, wall = 0.12, spaceLeft = 2, spaceRight = 2, depth = 3, endLeft, endRight, door }) {
+// narrow: { from: 'left'|'right', width, dist, at: 'door'|'mid'|'far' } - on the way to the doorway the hallway is
+// only `width` wide (a doorway you come through, a cupboard, a chimney breast), up to `dist` before the opening's
+// nearer edge; the open part lies against the doorway's wall, in the middle, or against the wall opposite. It is
+// taken to be that narrow all the way back from there: a short narrowing is easier than that, never harder.
+function makeHall({ hallWidth, doorWidth, wall = 0.12, spaceLeft = 2, spaceRight = 2, depth = 3, endLeft, endRight, door, narrow }) {
   const sc = core.makeScene({ laneWidth: hallWidth, opening: doorWidth, wallThickness: wall, garageDepth: depth, openingX: 0,
     spaceLeft, spaceRight, laneEndLeft: endLeft, laneEndRight: endRight });
+  const box = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  if (narrow && narrow.width < hallWidth) {
+    if (!(narrow.width > 0 && narrow.dist >= 0)) throw new Error('the narrow part needs a width above zero and a distance of zero or more');
+    const y0 = narrow.at === 'door' ? 0 : narrow.at === 'far' ? hallWidth - narrow.width : (hallWidth - narrow.width) / 2, y1 = y0 + narrow.width;
+    const [x0, x1] = narrow.from === 'right' ? [doorWidth + narrow.dist, 1e3] : [-1e3, -narrow.dist];
+    if (y0 > 1e-9) sc.obstacles.push(box(x0, x1, 0, y0));
+    if (y1 < hallWidth - 1e-9) sc.obstacles.push(box(x0, x1, y1, hallWidth));
+    sc.entry = [y0, y1]; sc.narrow = { ...narrow, y0, y1, x: narrow.from === 'right' ? x0 : x1 };
+  }
   if (door && door.leaf > 0) {
-    const right = door.hinge === 'right', box = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    const right = door.hinge === 'right';
     const across = (y0, y1) => (right ? box(doorWidth, doorWidth + DOOR_THICK, y0, y1) : box(-DOOR_THICK, 0, y0, y1));
     if (door.side !== 'hall') sc.obstacles.push(across(-wall - door.leaf, -wall));
     else if (!door.flat) sc.obstacles.push(across(0, Math.min(door.leaf, hallWidth)));
@@ -74,7 +87,7 @@ function makeHall({ hallWidth, doorWidth, wall = 0.12, spaceLeft = 2, spaceRight
 // Search options suited to small devices (the car defaults are for a 2 m lane and 4 m cars).
 function opts(dev, extra = {}) {
   return { step: 0.1, cell: 0.03, margin: 0.02, headings: 72, turnCost: dev.kind === 'chair' ? 0.15 : 0,
-    shuntCost: 6, maxStates: 300000,
+    shuntCost: 6, maxStates: 300000, delta: +(typeof process !== 'undefined' && process.env.DELTA || 0.01),
     // a wheelchair can drive arcs of any radius: offer a few between straight and on the spot
     ks: dev.kind === 'chair' ? [0, 0.8, -0.8, 1.6, -1.6, 3.2, -3.2, 1 / dev.R, -1 / dev.R] : undefined, ...extra };
 }

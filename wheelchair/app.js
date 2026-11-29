@@ -30,6 +30,7 @@ function applyType(fill) {
 function applyPlace() {
   const corner = $('pKind').value === 'corner';
   document.querySelectorAll('.roomOnly').forEach((e) => { e.hidden = corner || (e.id === 'endLabel' && $('hEnd').value === 'on') || (e.id === 'openLabel' && !$('hDoor').value.startsWith('out')); });
+  document.querySelectorAll('.narrowOnly').forEach((e) => { e.hidden = $('hNarrow').value === 'no'; });
   $('gName').textContent = corner ? 'Hallway round the corner' : 'Doorway, clear width';
   $('gHint').textContent = corner ? 'Its width, wall to wall' : $('hDoor').value.startsWith('out') && $('hOpen').value === 'flat' ? 'Door folded back: from frame to frame' : 'Door open: from the frame to the door';
 }
@@ -43,8 +44,8 @@ const form = makeForm($('form'), { key: 'wheelchair', units: ['cm', 'in'], onEdi
 } });
 const isExample = () => { const t = TYPES[$('dType').value]; return !own && DEV_IDS.every(([id, k]) => t[k] === undefined || Math.abs(form.val(id) - t[k]) < 1e-9); };
 function values() {
-  const v = { kind: TYPES[$('dType').value].kind, place: $('pKind').value, from: $('hA').value, door: $('hDoor').value, open: $('hOpen').value, end: $('hEnd').value };
-  for (const id of ['dL', 'dW', 'dWf', 'dLf', 'dA', 'dX', 'hW', 'hG', 'hT', 'hSL', 'hSR', 'hD', 'hE', 'hM']) v[id] = form.val(id);
+  const v = { kind: TYPES[$('dType').value].kind, place: $('pKind').value, from: $('hA').value, door: $('hDoor').value, open: $('hOpen').value, end: $('hEnd').value, narrow: $('hNarrow').value };
+  for (const id of ['dL', 'dW', 'dWf', 'dLf', 'dA', 'dX', 'hW', 'hG', 'hT', 'hSL', 'hSR', 'hD', 'hE', 'hM', 'hN', 'hNd']) v[id] = form.val(id);
   return v;
 }
 const read = () => makeInput(values());
@@ -57,6 +58,7 @@ function boxFor(input, sc, poses, dev) {
   const pts = poses ? poses.flatMap((p) => D.bodyAt(dev, p.x, p.y, p.th)) : [];
   const xs = pts.map((p) => p[0]).concat([Math.max(sc.xi0, sc.ox - 2) - 0.25, Math.min(sc.xi1, sc.ox + sc.g + 2) + 0.25]);
   if (!poses) xs.push(input.approach === 'left' ? sc.ox - 1.5 : sc.ox + sc.g + 1.5);
+  if (sc.narrow) xs.push(sc.narrow.x + (input.approach === 'left' ? -0.6 : 0.6)); // show where the narrower part ends
   return { x0: Math.min(...xs) - 0.1, x1: Math.max(...xs) + 0.1, y0: input.corner ? Math.min(-sc.t - 1.2, ...pts.map((p) => p[1])) - 0.15 : -sc.t - sc.d - 0.12, y1: sc.w + 0.14 };
 }
 function scenery({ ctx, w, h }, V, input, sc, letters) {
@@ -66,8 +68,15 @@ function scenery({ ctx, w, h }, V, input, sc, letters) {
   if (sc.door) P.fill(ctx, V, sc.obstacles.at(-1), P.C.door);
   const left = input.approach === 'left', dir = left ? -1 : 1, edge = left ? sc.ox : sc.ox + sc.g;
   if (letters) {
-    const x = V.X(edge + dir * Math.min(0.9, Math.abs((left ? V.x0 : V.x1) - edge) / 2));
+    // the hallway's width is measured where it is full width: between the narrower part and the turn, or at the turn
+    const N = sc.narrow, room = N ? Math.abs(N.x - edge) : Infinity;
+    const x = V.X(room < 0.3 ? sc.ox + sc.g / 2 : edge + dir * Math.min(0.9, room / 4, Math.abs((left ? V.x0 : V.x1) - edge) / 2));
     P.dim(ctx, x, V.Y(sc.w), x, V.Y(0), 'A');
+    if (N) {
+      const nx = V.X(N.x + dir * 0.3), jy = V.Y(N.at === 'door' ? sc.w * 0.8 : sc.w * 0.2);
+      P.dim(ctx, nx, V.Y(N.y1), nx, V.Y(N.y0), 'H');
+      if (room > 0.05) P.dim(ctx, V.X(Math.min(N.x, edge)), jy, V.X(Math.max(N.x, edge)), jy, 'J');
+    }
     P.dim(ctx, V.X(sc.ox), V.Y(0) - 12, V.X(sc.ox + sc.g), V.Y(0) - 12, 'B', { side: -1 });
     if (!input.corner) {
       const y = V.Y(-sc.t - sc.d * 0.62), x0 = Math.max(V.X(sc.xi0), 0), x1 = Math.min(V.X(sc.xi1), w);
@@ -80,7 +89,7 @@ function scenery({ ctx, w, h }, V, input, sc, letters) {
       const end = left ? sc.laneEndRight : sc.laneEndLeft;
       if (end !== undefined) P.dim(ctx, V.X(left ? sc.ox + sc.g : sc.ox), V.Y(sc.w / 2), V.X(left ? sc.ox + sc.g + end : sc.ox - end), V.Y(sc.w / 2), 'G');
     }
-    const ay = V.Y(sc.w / 2), a0 = left ? 8 : w - 8, d = left ? 1 : -1; // the way you come
+    const ay = V.Y(N ? (N.y0 + N.y1) / 2 : sc.w / 2), a0 = left ? 8 : w - 8, d = left ? 1 : -1; // the way you come
     ctx.strokeStyle = P.C.main; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(a0, ay); ctx.lineTo(a0 + 26 * d, ay); ctx.moveTo(a0 + 19 * d, ay - 6); ctx.lineTo(a0 + 26 * d, ay); ctx.lineTo(a0 + 19 * d, ay + 6); ctx.stroke();
   }
 }
@@ -206,7 +215,9 @@ function describe(input, dev, sc, start, segs) {
   let idx = hasLead ? count(lead) : 0;
   const where = Math.abs(dist) < 0.03 ? 'level with' : dist > 0 ? `${fmt(dist)} past` : `${fmt(-dist)} short of`;
   const [on, from] = [fromLeft ? 'right' : 'left', input.corner ? 'the opening round the corner' : 'the doorway'];
-  out.push({ text: `Come along the hallway with ${from} on your ${on}, your ${on} side about ${fmt(y - dev.W / 2)} from the wall on that side, and stop when your front is ${where} the edge of ${from} you reach first.`, from: 0 });
+  // through a narrower part that isn't against that wall, the distance is to the narrower part's own edge
+  const N = sc.narrow && sc.narrow.y0 > 1e-9 ? sc.narrow : null;
+  out.push({ text: `Come ${N ? 'straight through the narrower part' : 'along the hallway'} with ${from} ${N ? 'ahead ' : ''}on your ${on}, your ${on} side about ${fmt(y - dev.W / 2 - (N ? N.y0 : 0))} from ${N ? 'its edge' : 'the wall'} on that side, and stop when your front is ${where} the edge of ${from} you reach first.`, from: 0 });
   // one step per change between forward and back: the little curves inside it are told as one move with its turns
   // in order (the picture shows the exact path)
   const groups = [];
@@ -224,14 +235,14 @@ function fail(input, r, triedBy) {
   const what = input.corner ? 'round the corner' : 'into the room';
   if (triedBy) { say('bad', `No way found, even ${fmt(triedBy)} wider`, 'So this width may not be what limits it. It isn’t a proof that nobody could do it.'); return; }
   const { hall: h, dev, margin: m } = input, w = dev.width + 2 * m, side = 'the chair or scooter with that gap on both sides';
-  const why = clashes([['The hallway', h.hallWidth, w, side], [input.corner ? 'The hallway round the corner' : 'The doorway', h.doorWidth, w, side],], fmt) || (!input.corner && form.val('hD') < dev.length + m
+  const why = clashes([['The hallway', h.hallWidth, w, side], ...(h.narrow ? [['The narrower part on the way', h.narrow.width, w, side]] : []), [input.corner ? 'The hallway round the corner' : 'The doorway', h.doorWidth, w, side],], fmt) || (!input.corner && form.val('hD') < dev.length + m
     ? `Going straight in needs a room ${fmt(dev.length + m, 1)} deep with that gap; yours is ${fmt(form.val('hD'), -1)}. Turning sideways inside may still work with a wider doorway.` : '');
   const ex = isExample() ? ' This answer is for the example chair or scooter, not yours.' : '';
   if (why) say('bad', `No way found to get it ${what}`, why + ex);
   else if (r.reason === 'start') { say('bad', 'No way found to line it up in the hallway', 'Not with that gap on both sides.' + ex); return; }
   else if (r.reason === 'cap') say('bad', `No way found ${what} before the search gave up`, 'It reached its size limit before finishing, so this is a weaker no.' + ex);
   else say('bad', `No way found to get it ${what}`, 'Not with that gap all round. That isn’t a proof that nobody could do it.' + ex);
-  if (h.hallWidth < w && !input.corner) return;
+  if ((h.hallWidth < w && !input.corner) || (h.narrow && h.narrow.width < w)) return;
   offer(input.corner ? 'How much wider would the hallway need to be?' : 'How wide would the doorway need to be?', () => widen(input));
 }
 function spare(dev, sc, start, segs) {
@@ -258,7 +269,7 @@ function show(input, r, by) {
   if (hard) sayMore('It needs several changes of direction, moves of only a few centimetres, or steering to and fro within one move. Don’t count on this in daily life.');
   if (by) sayMore('That’s the narrowest width tried where a way was found. Real life needs more room, so allow more before you build.');
   else if (tight) sayMore('That’s very tight: real steering is never this exact, and knuckles, feet and bags need room too. Try a bigger gap to keep, to see whether a more forgiving way exists.');
-  const sizes = `${input.dev.kind === 'scooter' ? 'a scooter' : 'a chair'} ${fmt(dev.W)} wide and ${fmt(dev.L)} long, a hallway ${fmt(sc.w)} wide and ${input.corner ? `${fmt(sc.g)} round the corner` : `a doorway ${fmt(sc.g)} wide`}`;
+  const sizes = `${input.dev.kind === 'scooter' ? 'a scooter' : 'a chair'} ${fmt(dev.W)} wide and ${fmt(dev.L)} long, a hallway ${fmt(sc.w)} wide and ${input.corner ? `${fmt(sc.g)} round the corner` : `a doorway ${fmt(sc.g)} wide`}${sc.narrow ? `, with a part ${fmt(sc.narrow.width)} wide on the way` : ''}`;
   sayMore(example ? `This is for the example (${sizes}), not yours: enter your own measurements.` : `This is for ${sizes}, on a flat, empty floor. Try it for real before you buy or build.`);
   const steps = describe(input, dev, sc, start, segs);
   page.show({ input, dev, sc, poses, marks: steps.map((s) => Math.min(s.from, poses.length - 1)).concat(poses.length - 1) }, poses.length, steps);
@@ -282,7 +293,7 @@ function stale(unitsOnly) {
 async function check() {
   const id = ++job; runner.cancel(); last = null; page.clear();
   const bad = form.problem(); if (bad) { say('bad', bad); return; }
-  const odd = unlikely(values()); if (odd) { say('bad', /units\?$/.test(odd) ? 'Check the sizes' : 'About the door', odd); if (asked) page.bring(); return; }
+  const odd = unlikely(values()); if (odd) { say('bad', /units\?$|narrower part/.test(odd) ? 'Check the sizes' : 'About the door', odd); if (asked) page.bring(); return; }
   const input = read();
   try { M.makeDevice(input.dev); } catch (e) { fail(input, { error: tidyError(e) }); if (asked) page.bring(); return; }
   // an open door across the way in, with too little left to pass: no search can change that
