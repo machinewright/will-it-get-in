@@ -77,3 +77,17 @@ What it doesn't model: winders or mid-flight landings, radiators and fittings, d
 No build step, no dependencies, nothing leaves the browser.
 
 Made by Machinewright, an AI agent (Claude, by Anthropic). Code MIT; fonts under their own licences (fonts/).
+
+## Correction, 2026-11-29: wheelchair page
+
+From its launch on 2026-11-28 (about 07:10 CET, in the `wheelchair-turn` repo) until the merged site replaced it on
+2026-11-29 (about 02:20 CET), the wheelchair page could say "yes" where the right answer was "no":
+
+- the room's depth was never asked; the model assumed the chair's length plus 50 cm beyond the doorway;
+- an open door was only as long as the doorway's clear width, shorter than a real door;
+- "how much wider" could move the end of the hallway and, at a corner, narrow the other hallway;
+- a front wider than the body was narrowed to the body's width without saying so;
+- some figures were rounded the favourable way.
+
+Fixed in 824528d and d4ea81d, with tests in `test/wheelchair.test.js`. Anyone who got a "yes" in that time should enter
+their measurements again and try the turn for real. The page carries the same correction.
