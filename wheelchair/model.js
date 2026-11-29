@@ -1,0 +1,46 @@
+// From the numbers on the wheelchair page (metres) to the model that is searched. Pure functions, tested in
+// test/wheelchair.test.js: each simplification here must make the answer more cautious, never less.
+const LEAF_EXTRA = 0.10; // an open door's leaf is longer than the clear width: the clear width is what is left of it
+const WALL_AROUND_CORNER = 0.12;
+export function makeInput(v) {
+  const dev = { kind: v.kind, length: v.dL, width: v.dW, axleFromBack: v.dA, frontWidth: v.dWf, frontLength: v.dLf };
+  if (v.kind === 'scooter') dev.turnRadius = v.dX / 2;
+  const left = v.from === 'left';
+  let hall;
+  if (v.place === 'corner') {
+    hall = { hallWidth: v.hW, doorWidth: v.hG, wall: WALL_AROUND_CORNER, spaceLeft: 0, spaceRight: 0, depth: Math.max(2.5, v.dL + 1) };
+    if (left) hall.endRight = 0; else hall.endLeft = 0;
+  } else {
+    // the form asks by "the side you come from" / "the far side"; inside the model left = smaller x
+    hall = { hallWidth: v.hW, doorWidth: v.hG, wall: v.hT, spaceLeft: left ? v.hSL : v.hSR, spaceRight: left ? v.hSR : v.hSL,
+      // only the part of the room near the door matters: modelling less of it can only make the answer more cautious,
+      // but never model more room than there is
+      depth: Math.min(v.hD, v.dL + 0.5),
+      door: v.door === 'none' ? undefined : { hinge: (v.door === 'near') === left ? 'left' : 'right', leaf: v.hG + LEAF_EXTRA } };
+    if (v.end === 'ends') { if (left) hall.endRight = v.hE; else hall.endLeft = v.hE; }
+  }
+  return { dev, hall, margin: v.hM, approach: v.from, corner: v.place === 'corner' };
+}
+// Sizes that are probably a slip of unit or digit. Returns a sentence, or null.
+export function unlikely(v) {
+  const room = v.place === 'room', out = (x, a, b) => !(x >= a && x <= b);
+  if (out(v.hW, 0.5, 4)) return 'The hallway should be between 50 cm and 4 m wide (20 to 157 in). Is it in the right units?';
+  if (out(v.hG, 0.4, room ? 2 : 4)) return room ? 'The doorway should be between 40 cm and 2 m wide (16 to 79 in). Is it in the right units?' : 'The hallway round the corner should be between 40 cm and 4 m wide (16 to 157 in). Is it in the right units?';
+  if (v.hM > 0.5) return 'The gap to keep should be at most 50 cm (20 in). Is it in the right units?';
+  if (room && out(v.hT, 0.03, 1)) return 'The wall should be between 3 cm and 1 m thick (1 to 39 in). Is it in the right units?';
+  if (room && out(v.hD, 0.3, 30)) return 'The room should be between 30 cm and 30 m deep. Is it in the right units?';
+  if (room && (v.hSL > 30 || v.hSR > 30 || (v.end === 'ends' && v.hE > 30))) return 'The room beside the doorway and the end of the hallway should be at most 30 m (98 ft). Are they in the right units?';
+  return room && v.door === 'out' ? 'A door that opens into the hallway isn’t covered: standing open, it blocks part of the hallway the turn needs.' : null;
+}
+// Routes nobody would drive casually: many changes between forward and back, a move of only a few centimetres, or
+// backing and shuffling long before the doorway. moves: the distances between changes of direction, metres.
+export const fiddly = ({ shunts, moves, early }) => shunts >= 3 || moves.some((s) => s < 0.15) || early > 2;
+// Widen the doorway equally on both sides (room unchanged), or, round a corner, widen both legs by the same amount.
+export function widened(input, by) {
+  const h = input.hall;
+  if (input.corner) return { ...input, hall: { ...h, hallWidth: h.hallWidth + by, doorWidth: h.doorWidth + by } };
+  const d = by / 2;
+  return { ...input, hall: { ...h, doorWidth: h.doorWidth + by, spaceLeft: Math.max(0, h.spaceLeft - d), spaceRight: Math.max(0, h.spaceRight - d),
+    endLeft: h.endLeft === undefined ? undefined : Math.max(0, h.endLeft - d), endRight: h.endRight === undefined ? undefined : Math.max(0, h.endRight - d),
+    door: h.door ? { ...h.door, leaf: h.door.leaf + by } : undefined } };
+}
