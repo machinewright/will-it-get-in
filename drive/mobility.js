@@ -57,7 +57,7 @@ function makeDevice({ kind, length: L, width: W, axleFromBack: a, wheelbase: B, 
 // spaceLeft / spaceRight: room inside beside the opening; depth: how deep the room is (or the far corridor).
 // endLeft / endRight: the hallway ends this far beyond the opening (undefined: it carries on).
 const DOOR_THICK = 0.04, FLAT_DOOR = 0.11;
-// narrow: { from: 'left'|'right', width, dist, at: 'door'|'mid'|'far' } - on the way to the doorway the hallway is
+// narrow: { from: 'left'|'right', width, dist, at: 'door'|'mid'|'far', y0 } - on the way to the doorway the hallway is
 // only `width` wide (a doorway you come through, a cupboard, a chimney breast), up to `dist` before the opening's
 // nearer edge; the open part lies against the doorway's wall, in the middle, or against the wall opposite. It is
 // taken to be that narrow all the way back from there: a short narrowing is easier than that, never harder.
@@ -69,7 +69,9 @@ function makeHall({ hallWidth, doorWidth, wall = 0.12, spaceLeft = 2, spaceRight
     // dist may be negative: asked how wide the doorway would need to be, the page widens it towards a narrower part
     // that stays where it is, and may then stand in front of the opening
     if (!(narrow.width > 0)) throw new Error('the narrow part needs a width above zero');
-    const y0 = narrow.at === 'door' ? 0 : narrow.at === 'far' ? hallWidth - narrow.width : (hallWidth - narrow.width) / 2, y1 = y0 + narrow.width;
+    // narrow.y0: where the open part begins, measured from the doorway's wall, when it is not where `at` would put
+    // it in a hallway this wide (the page widens a hallway by moving the wall opposite; the narrower part stays put)
+    const y0 = narrow.y0 ?? (narrow.at === 'door' ? 0 : narrow.at === 'far' ? hallWidth - narrow.width : (hallWidth - narrow.width) / 2), y1 = Math.min(hallWidth, y0 + narrow.width);
     const [x0, x1] = narrow.from === 'right' ? [doorWidth + narrow.dist, 1e3] : [-1e3, -narrow.dist];
     if (y0 > 1e-9) sc.obstacles.push(box(x0, x1, 0, y0));
     if (y1 < hallWidth - 1e-9) sc.obstacles.push(box(x0, x1, y1, hallWidth));

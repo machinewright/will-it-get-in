@@ -77,7 +77,10 @@ export function weaving(move) {
 // Widen the doorway equally on both sides (room unchanged), or, round a corner, widen both legs by the same amount.
 export function widened(input, by) {
   const h = input.hall;
-  if (input.corner) return { ...input, hall: { ...h, hallWidth: h.hallWidth + by, doorWidth: h.doorWidth + by } };
+  // round a corner, the hallway you come along widens by its far wall moving back: a narrower part on the way stays
+  // where it is and as wide as it is (it does not slide along with that wall)
+  if (input.corner) { const n = h.narrow, y0 = n && (n.at === 'door' ? 0 : n.at === 'far' ? h.hallWidth - n.width : (h.hallWidth - n.width) / 2);
+    return { ...input, hall: { ...h, hallWidth: h.hallWidth + by, doorWidth: h.doorWidth + by, narrow: n && { ...n, y0 } } }; }
   const d = by / 2;
   // the narrower part on the way stays where it is: the doorway's edge comes closer to it, or even passes its end
   // (then it stands in front of the wider opening: a negative distance, never cut off at 0)

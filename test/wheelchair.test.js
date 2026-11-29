@@ -54,7 +54,15 @@ test('a narrower part on the way is where the form says, and only there', () => 
   assert.equal(unlikely({ ...base, narrow: 'mid', hN: 0.8, hNd: 0 }), null); assert.equal(unlikely({ ...base, narrow: 'no', hN: 8, hNd: 99 }), null);
   // widening the doorway brings its edge closer to the narrower part, which stays put (and never past it)
   const r = makeInput({ ...base, narrow: 'mid', hN: 0.8, hNd: 0.5 });
-  assert.ok(Math.abs(widened(r, 0.2).hall.narrow.dist - 0.4) < 1e-9); { // widened past the narrower part's end, that part stands in front of the opening: still solid there (review finding)
+  assert.ok(Math.abs(widened(r, 0.2).hall.narrow.dist - 0.4) < 1e-9); { // round a corner, widening moves the wall opposite: the narrower part stays where it was, for every side
+    for (const narrow of ['door', 'mid', 'far']) for (const from of ['left', 'right']) {
+      const i = makeInput({ ...base, place: 'corner', from, hW: 1.1, hG: 1.1, narrow, hN: 0.7, hNd: 0.3 }), a = M.makeHall(i.hall), b = M.makeHall(widened(i, 0.2).hall);
+      assert.deepEqual(b.entry.map((t) => +t.toFixed(9)), a.entry.map((t) => +t.toFixed(9)), `${narrow} ${from}`);
+      const x = from === 'left' ? -1 : 1.3 + 1; // inside the narrower part (the opening round the corner is 1.3 wide once widened)
+      for (let y = 0.005; y < 1.3; y += 0.01) assert.equal(inModel(b, x, y), y < a.entry[0] - 1e-9 || y > a.entry[1] + 1e-9, `${narrow} ${from} at ${y}`);
+    }
+  }
+  { // widened past the narrower part's end, that part stands in front of the opening: still solid there (review finding)
     const w = widened(makeInput({ ...base, narrow: 'mid', hN: 0.6, hNd: 0.05, hW: 1 }), 0.2), sc = M.makeHall(w.hall);
     assert.ok(Math.abs(w.hall.narrow.dist + 0.05) < 1e-9);
     assert.ok(inModel(sc, 0.04, 0.1) && inModel(sc, 0.04, 0.9) && !inModel(sc, 0.04, 0.5) && !inModel(sc, 0.06, 0.1));
