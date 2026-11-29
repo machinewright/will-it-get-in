@@ -69,7 +69,7 @@ function scenery({ ctx, w, h }, V, input, sc, letters) {
   const left = input.approach === 'left', dir = left ? -1 : 1, edge = left ? sc.ox : sc.ox + sc.g;
   if (letters) {
     // the hallway's width is measured where it is full width: between the narrower part and the turn, or at the turn
-    const N = sc.narrow, room = N ? Math.abs(N.x - edge) : Infinity;
+    const N = sc.narrow, room = N ? Math.max(0, dir * (N.x - edge)) : Infinity;
     const x = V.X(room < 0.3 ? sc.ox + sc.g / 2 : edge + dir * Math.min(0.9, room / 4, Math.abs((left ? V.x0 : V.x1) - edge) / 2));
     P.dim(ctx, x, V.Y(sc.w), x, V.Y(0), 'A');
     if (N) {

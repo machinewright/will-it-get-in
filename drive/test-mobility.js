@@ -93,6 +93,12 @@ check('mwd', { hallWidth: 1.2, doorWidth: 0.84, wall: 0.12, spaceLeft: 1, spaceR
   const hall = (narrow, hw = 1.2) => ({ hallWidth: hw, doorWidth: 0.86, wall: 0.12, spaceLeft: 1.2, spaceRight: 1.2, depth: 1.75, narrow });
   for (const name of ['mwd', 'scooter']) for (const from of ['left', 'right']) for (const [at, dist] of [['door', 0.5], ['mid', 0], ['far', 0.5]])
     check(name, hall({ from, width: 0.8, dist, at }), { approach: from }, true);
+  // a narrower part that ends far back, before the forward search's starts: the start must still keep the gap from
+  // the strip's sides (review finding: it sat 2 cm from the edge at a 5 cm gap)
+  for (const [at, margin] of [['far', 0.03], ['mid', 0.05]]) {
+    const d = m.makeDevice(D.mwd), sc = m.makeHall(hall({ from: 'left', width: 0.8, dist: 12, at })), r = c.solve(d, sc, m.opts(d, { backward: false, margin, smoothMs: 300 }));
+    ok(r.ok && r.start[1] - d.W / 2 >= sc.entry[0] + margin - 1e-9 && r.start[1] + d.W / 2 <= sc.entry[1] - margin + 1e-9, `forward start keeps the gap inside a narrower part that ends far back (${at}: ${r.ok ? r.start[1] : r.reason})`);
+  }
   // too narrow to come through with the gap on both sides (65 + 2 + 2 > 68): no, from either search, at once
   for (const backward of [true, false]) {
     const d = m.makeDevice(D.mwd), r = c.solve(d, m.makeHall(hall({ from: 'left', width: 0.68, dist: 0.5, at: 'mid' })), m.opts(d, { backward }));

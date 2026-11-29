@@ -205,6 +205,9 @@ function plan(car, scene, opts = {}) {
       if (from !== 'left') starts.push([xMax - 2, yy, Math.PI]);
     }
     starts = starts.filter(p => clearance(car, scene, ...p) >= margin);
+    // you reach a start by coming straight through the entry strip, however far back it ends (it may end before the
+    // starts, where the check above can't see it): keep the gap from its sides too
+    if (scene.entry) starts = starts.filter(p => p[1] - car.W / 2 >= lo + margin - 1e-12 && p[1] + car.W / 2 <= hi - margin + 1e-12);
   }
   if (!starts.length || clearance(car, scene, ...starts[0]) < margin) return { ok: false, reason: 'start' };
   const keyDir = opts.keyDir ?? false, off = opts.offset ?? [0, 0, 0];

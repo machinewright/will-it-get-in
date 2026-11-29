@@ -79,8 +79,9 @@ export function widened(input, by) {
   const h = input.hall;
   if (input.corner) return { ...input, hall: { ...h, hallWidth: h.hallWidth + by, doorWidth: h.doorWidth + by } };
   const d = by / 2;
-  // the narrower part on the way stays where it is: the doorway's edge comes closer to it
-  return { ...input, hall: { ...h, narrow: h.narrow && { ...h.narrow, dist: Math.max(0, h.narrow.dist - d) }, doorWidth: h.doorWidth + by, spaceLeft: Math.max(0, h.spaceLeft - d), spaceRight: Math.max(0, h.spaceRight - d),
+  // the narrower part on the way stays where it is: the doorway's edge comes closer to it, or even passes its end
+  // (then it stands in front of the wider opening: a negative distance, never cut off at 0)
+  return { ...input, hall: { ...h, narrow: h.narrow && { ...h.narrow, dist: h.narrow.dist - d }, doorWidth: h.doorWidth + by, spaceLeft: Math.max(0, h.spaceLeft - d), spaceRight: Math.max(0, h.spaceRight - d),
     endLeft: h.endLeft === undefined ? undefined : Math.max(0, h.endLeft - d), endRight: h.endRight === undefined ? undefined : Math.max(0, h.endRight - d),
     door: h.door ? { ...h.door, leaf: h.door.leaf + by } : undefined } };
 }

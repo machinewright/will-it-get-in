@@ -54,7 +54,11 @@ test('a narrower part on the way is where the form says, and only there', () => 
   assert.equal(unlikely({ ...base, narrow: 'mid', hN: 0.8, hNd: 0 }), null); assert.equal(unlikely({ ...base, narrow: 'no', hN: 8, hNd: 99 }), null);
   // widening the doorway brings its edge closer to the narrower part, which stays put (and never past it)
   const r = makeInput({ ...base, narrow: 'mid', hN: 0.8, hNd: 0.5 });
-  assert.ok(Math.abs(widened(r, 0.2).hall.narrow.dist - 0.4) < 1e-9); assert.equal(widened(makeInput({ ...base, narrow: 'mid', hN: 0.8, hNd: 0.05 }), 0.2).hall.narrow.dist, 0);
+  assert.ok(Math.abs(widened(r, 0.2).hall.narrow.dist - 0.4) < 1e-9); { // widened past the narrower part's end, that part stands in front of the opening: still solid there (review finding)
+    const w = widened(makeInput({ ...base, narrow: 'mid', hN: 0.6, hNd: 0.05, hW: 1 }), 0.2), sc = M.makeHall(w.hall);
+    assert.ok(Math.abs(w.hall.narrow.dist + 0.05) < 1e-9);
+    assert.ok(inModel(sc, 0.04, 0.1) && inModel(sc, 0.04, 0.9) && !inModel(sc, 0.04, 0.5) && !inModel(sc, 0.06, 0.1));
+  }
 });
 test('the open door is on the side said, and longer than the clear width', () => {
   for (const from of ['left', 'right']) for (const door of ['near', 'far']) {
