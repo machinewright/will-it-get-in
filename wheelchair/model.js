@@ -29,6 +29,7 @@ export function unlikely(v) {
   if (v.hM > 0.5) return 'The gap to keep should be at most 50 cm (20 in). Is it in the right units?';
   if (room && out(v.hT, 0.03, 1)) return 'The wall should be between 3 cm and 1 m thick (1 to 39 in). Is it in the right units?';
   if (room && out(v.hD, 0.3, 30)) return 'The room should be between 30 cm and 30 m deep. Is it in the right units?';
+  if (room && (v.hSL > 30 || v.hSR > 30 || (v.end === 'ends' && v.hE > 30))) return 'The room beside the doorway and the end of the hallway should be at most 30 m (98 ft). Are they in the right units?';
   return room && v.door === 'out' ? 'A door that opens into the hallway isn’t covered: standing open, it blocks part of the hallway the turn needs.' : null;
 }
 // Routes nobody would drive casually: many changes between forward and back, a move of only a few centimetres, or

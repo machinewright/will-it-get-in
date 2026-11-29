@@ -218,8 +218,8 @@ function fail(input, r, triedBy) {
   const what = input.corner ? 'round the corner' : 'into the room';
   if (triedBy) { say('bad', `No way found, even ${fmt(triedBy)} wider`, 'So this width may not be what limits it. It isn’t a proof that nobody could do it.'); return; }
   const { hall: h, dev, margin: m } = input, w = dev.width + 2 * m, side = 'the chair or scooter with that gap on both sides';
-  const why = clashes([['The hallway', h.hallWidth, w, side], [input.corner ? 'The hallway round the corner' : 'The doorway', h.doorWidth, w, side],
-    ...(input.corner ? [] : [['The room’s depth', form.val('hD'), dev.length + m, 'the chair or scooter, straight in, with that gap in front of it']])], fmt);
+  const why = clashes([['The hallway', h.hallWidth, w, side], [input.corner ? 'The hallway round the corner' : 'The doorway', h.doorWidth, w, side],], fmt) || (!input.corner && form.val('hD') < dev.length + m
+    ? `Going straight in needs a room ${fmt(dev.length + m, 1)} deep with that gap; yours is ${fmt(form.val('hD'), -1)}. Turning sideways inside may still work with a wider doorway.` : '');
   const ex = isExample() ? ' This answer is for the example chair or scooter, not yours.' : '';
   if (why) say('bad', `No way found to get it ${what}`, why + ex);
   else if (r.reason === 'start') { say('bad', 'No way found to line it up in the hallway', 'Not with that gap on both sides.' + ex); return; }
@@ -267,7 +267,7 @@ function stale(unitsOnly) {
 async function check() {
   const id = ++job; runner.cancel(); last = null; page.clear();
   const bad = form.problem(); if (bad) { say('bad', bad); return; }
-  const odd = unlikely(values()); if (odd) { say('bad', 'Check the sizes', odd); if (asked) page.bring(); return; }
+  const odd = unlikely(values()); if (odd) { say('bad', values().door === 'out' && $('pKind').value === 'room' ? 'Not worked out' : 'Check the sizes', odd); if (asked) page.bring(); return; }
   const input = read();
   try { M.makeDevice(input.dev); } catch (e) { fail(input, { error: tidyError(e) }); if (asked) page.bring(); return; }
   say('', 'Working it out…', 'Usually a few seconds.');

@@ -88,7 +88,7 @@ async function search(input) {
 
 // --- words ---
 const fmt = (m) => (form.unit() === 'm' && m >= 0.995 ? `${m.toFixed(1)} m` : form.say(m));
-const fmtW = (m, dir = 0) => (form.unit() === 'm' ? `${(dir > 0 ? Math.ceil(m * 100 - 1e-6) / 100 : m).toFixed(2)} m` : form.say(m, dir));
+const fmtW = (m, dir = 0) => (form.unit() === 'm' ? `${(dir > 0 ? Math.ceil(m * 100 - 1e-6) / 100 : dir < 0 ? Math.floor(m * 100 + 1e-6) / 100 : m).toFixed(2)} m` : form.say(m, dir));
 function wheel(k, R) { const f = Math.round(k * R * 2) / 2; return f === 0 ? 'steering wheel straight' : `steering wheel turned ${Math.abs(f) === 1 ? 'fully' : 'halfway'} ${f > 0 ? 'left' : 'right'}`; }
 const turned = (s) => (Math.abs(s.k) > 1e-9 ? `, turning the car through ${Math.round(s.s * Math.abs(s.k) * 180 / Math.PI)}°` : '');
 const PIECE = 0.06, count = (s) => Math.max(1, Math.ceil(s.s / PIECE), Math.ceil(Math.abs(s.k) * s.s / 0.25)); // frames per move, as in D.segPoses
@@ -115,7 +115,7 @@ function fail(input, r, triedWidth) {
   if (triedWidth) { say('bad', `No way found, even with an opening ${fmtW(triedWidth)} wide`, 'So the opening may not be what limits it. It isn’t a proof that nobody could do it.'); return; }
   const { car: c, scene: s, margin: m } = input, w = c.width + 2 * m;
   const why = clashes([['The lane', s.laneWidth, w, 'the car with that gap on both sides'], ['The opening', s.opening, w, 'the car with that gap on both sides'],
-    ['The garage’s depth', s.garageDepth, c.length + m, 'the car, parked straight, with that gap behind it']], fmtW);
+    ], fmtW) || (!input.drive && s.garageDepth < c.length + m ? `Parked straight, the car with that gap behind it needs ${fmtW(c.length + m, 1)} of depth; the garage has ${fmtW(s.garageDepth, -1)}.` : '');
   if (why) say('bad', 'No way found to get it in', why);
   else if (r.reason === 'start') say('bad', 'No way found to line the car up in the lane', 'Not with that gap on both sides.');
   else {

@@ -13,7 +13,10 @@ export function sayMore(text, cls) { const b = document.createElement('span'); b
 export function offer(text, onclick) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = onclick; $('verdict').append(b); }
 export const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 // Plain comparisons that explain a no: [what, size, needed size]. Only those that really clash are said.
-export const clashes = (list, fmt) => list.filter(([, have, need]) => have < need - 1e-9).map(([what, have, need, why]) => `${what} is ${fmt(have)}; ${why} needs ${fmt(need, 1)}.`).join(' ');
+export const clashes = (list, fmt) => list.filter(([, have, need]) => have < need - 1e-9).map(([what, have, need, why]) => {
+  const a = fmt(have, -1), b = fmt(need, 1);
+  return `${what} is ${a === b ? 'just under ' : ''}${a}; ${why} needs ${b}.`;
+}).join(' ');
 export function makePage({ drawPlan, drawFrame, drawVehicle }) {
   const cv = $('cv'), plan = $('plan');
   let route = null;
