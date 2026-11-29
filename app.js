@@ -189,7 +189,7 @@ function showResult(m, dims, kind, params) {
   if (m.found) {
     v.className = 'verdict good';
     v.innerHTML = `<strong>Yes, it gets through</strong><span>With at least 1 cm to spare all round, from the moment it reaches ${SPOT[kind]}. Here's how to carry it:</span>`;
-    $('#steps').innerHTML = m.steps.map((s) => `<li class="plain">${esc(s)}</li>`).join('');
+    $('#steps').innerHTML = m.steps.map((s) => `<li><button type="button" title="Show this step">${esc(s)}</button></li>`).join('');
     $('#showhow').hidden = false;
     setupAnimation(m, dims, kind, params);
   } else {
@@ -235,7 +235,7 @@ function showLongest(m, dims, isSofa) {
 function bring() { const el = $('#stage'), t = el.getBoundingClientRect().top; if (t < 0 || t > innerHeight * 0.4) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
 
 // ---- Animation ----
-let view = null, frames = [], total = 0, playing = false, tNow = 0, raf = 0, lastTs = 0;
+let view = null, frames = [], total = 0, playing = false, tNow = 0, raf = 0, lastTs = 0, stepT = [], until = null;
 
 function setupAnimation(m, dims, kind, params) {
   const scene = BUILD[kind]({ ...params, reach: reachOf(dims) });
@@ -252,6 +252,8 @@ function setupAnimation(m, dims, kind, params) {
     total += len;
   }
   view.setRoute(m.path);
+  // when each step begins, along the animation: the step being shown is marked, and a tap on a step plays it
+  stepT = m.marks.map((k) => (k >= frames.length ? total : frames[k].t0));
   tNow = 0; draw();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
 }
@@ -267,18 +269,33 @@ function poseAt(t) {
   }
   return frames.at(-1).B;
 }
-function draw() { if (view) view.draw(poseAt(tNow)); $('#scrub').value = total ? Math.round((tNow / total) * 1000) : 0; }
+// the step being shown: the last one that has begun (steps that begin together: the last of them)
+const stepNow = () => stepT.reduce((c, t, i) => (t <= tNow + 1e-6 ? i : c), 0);
+function draw() {
+  if (view) view.draw(poseAt(tNow)); $('#scrub').value = total ? Math.round((tNow / total) * 1000) : 0;
+  const now = stepNow();
+  [...$('#steps').children].forEach((li, i) => { li.classList.toggle('now', i === now); if (i === now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+}
 const SPEED = 60; // cm (of box travel) per second
 function stepAnim(ts) {
   if (!playing) return;
   const dt = lastTs ? (ts - lastTs) / 1000 : 0; lastTs = ts;
   tNow += dt * SPEED;
-  if (tNow >= total) { tNow = total; draw(); stop(); return; }
+  const end = until ?? total;
+  if (tNow >= end) { tNow = end; draw(); stop(); return; }
   draw(); raf = requestAnimationFrame(stepAnim);
 }
 function play() { if (tNow >= total) tNow = 0; playing = true; lastTs = 0; $('#play').textContent = 'Pause'; raf = requestAnimationFrame(stepAnim); }
-function stop() { playing = false; cancelAnimationFrame(raf); $('#play').textContent = tNow >= total && total > 0 ? 'Play again' : 'Play'; }
+function stop() { playing = false; until = null; cancelAnimationFrame(raf); $('#play').textContent = tNow >= total && total > 0 ? 'Play again' : 'Play'; }
 $('#play').addEventListener('click', () => (playing ? stop() : play()));
+// a tap on a step: show where it begins and play as far as the next step (with reduced motion: jump to its end)
+$('#steps').addEventListener('click', (e) => {
+  const li = e.target.closest('li'); if (!li || !total) return;
+  const i = [...$('#steps').children].indexOf(li), from = stepT[i], to = stepT.find((t, j) => j > i && t > from + 1e-6) ?? total;
+  stop(); tNow = from;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || to <= from) { tNow = to; draw(); stop(); return; }
+  draw(); play(); until = to;
+});
 $('#scrub').addEventListener('input', () => { stop(); tNow = (+$('#scrub').value / 1000) * total; draw(); });
 for (const [id, mode] of [['#vAngled', 'angled'], ['#vAbove', 'above']]) {
   $(id).addEventListener('click', () => {

@@ -50,9 +50,13 @@ const sameKind = (p, q) => p.kind === q.kind || (p.kind.startsWith('lift') && q.
 
 // spot: what the tight spot is called ('the corner', 'the door').
 // scene: if it has stairs, the steps also say where on them each change happens (path poses carry their height z).
-export function describe(before, path, spot = 'the tight spot', dims = [1, 1, 1], scene = null) {
+// marks: if given, it is filled with one entry per step: the index of the pose in `path` at which that step begins
+// (so a page can show the step it is asked about).
+export function describe(before, path, spot = 'the tight spot', dims = [1, 1, 1], scene = null, marks = []) {
   dimsOf = dims;
   const steps = [];
+  let at = 0; // the pose the next step said begins at
+  const say = (t) => { steps.push(t); marks.push(at); };
   const H = scene?.stairs ? scene.stairs.n * scene.stairs.rise : 0;
   // At the foot until its middle is past the first step's edge; at the top once it's level with the floor above.
   const loc = (p) => (!H || p.y < 0 ? 'foot' : p.z >= H - 0.01 ? 'top' : 'stairs');
@@ -60,9 +64,9 @@ export function describe(before, path, spot = 'the tight spot', dims = [1, 1, 1]
   const P = path.map((p) => ({ ...p, post: posture(p, dims), loc: loc(p) }));
   // Say how to get it into its starting position only when that's more than lifting an end a little.
   if (before && before.length > 1 && !(P[0].post.kind === 'lift' && P[0].post.lift <= 30)) {
-    steps.push(`Before it goes in, where there's room, get it ${P[0].post.text}.`);
+    say(`Before it goes in, where there's room, get it ${P[0].post.text}.`);
   }
-  steps.push(`Bring it up to ${spot} ${P[0].post.text}.`);
+  say(`Bring it up to ${spot} ${P[0].post.text}.`);
   // Phases: runs of the same kind of hold (all the lifted ones count as one run, however high).
   let i = 0;
   while (i < P.length) {
@@ -73,32 +77,36 @@ export function describe(before, path, spot = 'the tight spot', dims = [1, 1, 1]
       j++;
     }
     const post = P[i].post;
+    at = Math.max(0, i - 1); // a change of hold happens on the move into this run
     if (i > 0) {
       const moved = P[i].loc !== P[i - 1].loc, changed = !sameKind(P[i].post, P[i - 1].post);
       if (changed || !moved) {
         const t = enter(P[i - 1], P[i], P[j]);
         const first = P[i].loc === 'top' && !topSaid;
         if (first) topSaid = true;
-        steps.push(first ? 'At the top, ' + t[0].toLowerCase() + t.slice(1) : t);
+        say(first ? 'At the top, ' + t[0].toLowerCase() + t.slice(1) : t);
       }
       if (moved && !changed && P[i].loc === 'top' && post.lift !== undefined && P[j].post.lift !== undefined && Math.abs(P[j].post.lift - post.lift) >= 10) {
         topSaid = true;
-        steps.push(`At the top, ${P[j].post.lift > post.lift ? 'raise' : 'lower'} that end to about ${P[j].post.lift}°.`);
+        say(`At the top, ${P[j].post.lift > post.lift ? 'raise' : 'lower'} that end to about ${P[j].post.lift}°.`);
       }
+      at = i;
       if (moved && P[i].loc === 'stairs') {
         const a = post.lift, b = P[j].post.lift;
         // How the angle changes on the way up: lifted end, or a tilt (from the end of the phase's wording).
         const ta = /tilted about (\d+)°/.exec(post.text)?.[1], tb = /tilted about (\d+)°/.exec(P[j].post.text)?.[1];
         const change = a !== undefined && b !== undefined && Math.abs(b - a) >= 10 ? `, ${b > a ? 'raising' : 'lowering'} that end to about ${b}° on the way up`
           : ta !== undefined && tb !== undefined && P[j].post.kind === post.kind && Math.abs(tb - ta) >= 10 ? `, easing to about ${tb}° on the way up` : '';
-        steps.push(`Carry it up the stairs ${post.text}${change}.`);
+        say(`Carry it up the stairs ${post.text}${change}.`);
       }
     }
+    at = i;
     const q = Math.round(Math.abs(turn * DEG) / 5) * 5;
-    if (q >= 15) steps.push(`${i === 0 ? 'At ' + spot + ', turn' : 'Turn'} it about ${q}° as you go${q >= 75 && q <= 105 ? ' (roughly a quarter turn)' : ''}${post.kind === 'upright' ? '' : ', still ' + post.text.replace(/^with /, 'with ')}.`);
+    if (q >= 15) say(`${i === 0 ? 'At ' + spot + ', turn' : 'Turn'} it about ${q}° as you go${q >= 75 && q <= 105 ? ' (roughly a quarter turn)' : ''}${post.kind === 'upright' ? '' : ', still ' + post.text.replace(/^with /, 'with ')}.`);
     i = j + 1;
   }
-  steps.push('Carry it on through. That\'s it.');
+  at = P.length - 1;
+  say('Carry it on through. That\'s it.');
   return steps;
 }
 

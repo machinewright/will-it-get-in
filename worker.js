@@ -21,10 +21,11 @@ self.onmessage = (e) => {
     const scene = sceneFor(kind, params, dims);
     const r = solve(dims, scene, SOLVE);
     const path = r.found ? smooth(dims, scene, r.path) : null;
+    const marks = [], steps = r.found ? describe(r.before, path, scene.spot, dims, scene, marks) : null;
     self.postMessage({
       id, type: 'result', found: r.found, capped: r.capped, noStart: !r.found && !r.doorTooSmall && r.seeds === 0, doorTooSmall: !!r.doorTooSmall, explored: r.explored,
       ms: Math.round(performance.now() - t0), path, before: r.before ?? null,
-      steps: r.found ? describe(r.before, path, scene.spot, dims, scene) : null,
+      steps, marks, // marks[i]: the pose of the path at which step i begins
     });
     // The follow-ups below get a time budget (stairs can take long): past it, each search counts as unsettled.
     const deadline = performance.now() + 60000, late = () => performance.now() > deadline;
