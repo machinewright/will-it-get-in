@@ -1,6 +1,6 @@
 import { makeForm } from '../ui/form.js';
-import { makeRunner, noRoute } from '../ui/runner.js';
-import { makePage, $, say, sayMore, times, tidyError, clashes } from '../ui/page.js';
+import { makeRunner, noRoute, widenUntilOk } from '../ui/runner.js';
+import { makePage, $, say, sayMore, offer, times, tidyError, clashes } from '../ui/page.js';
 import { CARS, CAR_IDS } from '../ui/cars.js';
 import * as P from '../ui/plan.js';
 const D = self.DriveIn, T = self.Trailer, runner = makeRunner('worker.js');
@@ -60,6 +60,10 @@ function drawFrame(g, r, i) {
   const { p } = r.poses[i], k = r.poses[Math.min(i + 1, r.poses.length - 1)].k;
   P.fill(ctx, V, bodies(r.rig, p)[1], P.C.tow);
   P.car(ctx, V, r.rig.car, { x: p[0], y: p[1], th: p[2] }, k);
+  if (r.was) { // a gateway wider than today's: two marks where its sides are now
+    const d = (r.sc.g - r.was) / 2, { ox, t } = r.sc;
+    for (const x of [ox + d, ox + r.sc.g - d]) { ctx.beginPath(); ctx.moveTo(V.X(x), V.Y(-t - 1.5)); ctx.lineTo(V.X(x), V.Y(1.2)); ctx.setLineDash([5, 3]); ctx.strokeStyle = "#d6336c"; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); }
+  }
   if (r.stop > 0 && i < r.stop) { const t = bodies(r.rig, r.poses[r.stop].p)[1][4]; P.text(ctx, 'stop here', V.X(t[0]), V.Y(t[1]) - 12, { color: P.C.towDark, weight: 600, size: 13 }); }
 }
 function drawVehicle(canvas) {
@@ -76,14 +80,14 @@ const page = makePage({ drawPlan, drawFrame, drawVehicle });
 const OFFSETS = [[0, 0, 0, 0], [0.5, 0.5, 0.5, 0.5]];
 // moves under half a metre after the approach (the approach itself is a smooth steering path)
 const tinyMoves = r => { const f = r.segs.findIndex(g => g.dir < 0); if (f < 0) return 0; const g2 = []; for (const g of r.segs.slice(f)) { const l = g2.at(-1); if (l && l.dir === g.dir) l.s += g.s; else g2.push({ ...g }); } return g2.filter(g => g.s < 0.5).length; };
-async function search(input, gap) {
+async function search(input, gap, grace = 3000, quiet = false) {
   const s = input.scene, sym = Math.abs(s.spaceLeft - s.spaceRight) < 1e-9;
   // a symmetric drive: approaching from the right is the mirror image, but the grids differ, so both still help
   const sides = input.approach === 'either' ? ['left', 'right'] : [input.approach];
   const jobs = sides.flatMap((approach) => OFFSETS.map((offset) => ({ rig: input.rig, scene: s, margin: gap, approach, offset })));
   if (sym && input.approach === 'either') jobs.splice(3, 1); // three searches are enough for a symmetric drive
   // once one search has a route, the others get a few seconds more (some would grind on to their cap)
-  const res = await runner.run(jobs, { grace: 3000, onProgress: (d, n) => say('', 'Working it out…', `Trying with ${fmtGap(gap)} to spare all round (${d} of ${n} searches done).`) });
+  const res = await runner.run(jobs, { grace, onProgress: quiet ? undefined : (d, n) => say('', 'Working it out…', `Trying with ${fmtGap(gap)} to spare all round (${d} of ${n} searches done).`) });
   return res.filter((r) => r.ok).sort((a, b) => (tinyMoves(a) > 0) - (tinyMoves(b) > 0) || a.shunts - b.shunts || a.cost - b.cost)[0] ?? noRoute(res);
 }
 
@@ -142,18 +146,24 @@ function describe(rig, scene, start, segs) {
   return out;
 }
 
-function fail(r, input) {
+const ASK = 'How wide would the gateway need to be?';
+function fail(r, input, tried) {
   if (r.error) { say('bad', 'Those numbers don’t work together', r.error); return; }
+  if (tried) { say('bad', `No way found, even with a gateway ${form.say(tried)} wide`, 'So the gateway may not be what limits it: look at the lane’s width. It isn’t a proof that nobody could do it.'); return; }
   const s = input.scene, t = input.rig.trailer, w = Math.max(t.width, 0) + 0.1;
-  const why = clashes([['The lane', s.laneWidth, Math.max(w, input.rig.car.width + 0.1), 'the wider of car and caravan, with 5 cm each side,'], ['The gateway', s.opening, w, 'the caravan with 5 cm each side'],
+  const gate = ['The gateway', s.opening, w, 'the caravan with 5 cm each side'];
+  // what a wider gateway can't cure is said alone; a gateway that is plainly too narrow still gets the offer below
+  const fixed = clashes([['The lane', s.laneWidth, Math.max(w, input.rig.car.width + 0.1), 'the wider of car and caravan, with 5 cm each side,'],
     ['The drive’s length', s.garageDepth, t.bodyLength + 0.05, 'the caravan’s box with 5 cm behind it']], form.say);
+  const why = [clashes([gate], form.say), fixed].filter(Boolean).join(' ');
   if (why) say('bad', 'No way found to get it in', why);
   else if (r.reason === 'start') say('bad', 'No way found to line the car and caravan up in the lane');
   else if (r.reason === 'garage') say('bad', 'No way found to place the caravan on the drive', 'Parked straight with 5 cm to spare, something is in the way. Check the gateway width, the room beside it and the drive length against the caravan’s width and length.');
   else if (r.reason === 'cap') say('bad', 'No way found before the searches gave up', 'Even with only 5 cm to spare. They reached their size limit before finishing, so this is a weaker no.');
   else say('bad', 'No way found to get it in', 'Even with only 5 cm to spare all round. A motor mover may still get it in.');
+  if (!fixed && r.reason !== 'start') offer(ASK, () => widen(input));
 }
-function show(r, input, gap) {
+function show(r, input, gap, widenedTo) {
   const rig = T.makeRig(input.rig), sc = D.makeScene(input.scene), all = T.rigPoses(rig, r.start, r.segs, PIECE);
   // picture and animation start shortly before the stop, not with the whole approach
   const first = r.segs.findIndex((s) => s.dir < 0);
@@ -162,14 +172,16 @@ function show(r, input, gap) {
   const pulls = dirs.slice(0, -1).filter((d) => d > 0).length;
   const how = dirs.at(-1) < 0 ? (pulls ? `You can reverse it in, pulling forward ${times(pulls)} to straighten up` : 'You can reverse it in, in one go')
     : `It goes in forwards${dirs.length ? `, switching between forward and reverse ${times(dirs.length)} on the way` : ''}`;
-  if (gap >= 0.3) say('good', 'Yes, you can get it in', `${how}, with at least ${fmtGap(gap)} to spare all round.`);
+  if (widenedTo) say('good', `It would go in with a gateway ${form.say(widenedTo, 1)} wide`, `${how.replace('You can reverse it in', 'Reversed in').replace('It goes in', 'Going in')}, with at least ${fmtGap(gap)} to spare all round. That is ${form.say(widenedTo - input.was, 1)} wider than now, taken equally from both sides${input.grew ? ', and wider than the drive behind it is now: the drive would have to be at least as wide as the gateway' : ''}. It is a width that worked, not a proven narrowest.`);
+  else if (gap >= 0.3) say('good', 'Yes, you can get it in', `${how}, with at least ${fmtGap(gap)} to spare all round.`);
   else if (gap >= 0.15) say('warn', 'Yes, but it’s tight', `${how}, with only ${fmtGap(gap)} to spare (no way was found with ${fmtGap(0.3)}).`);
   else say('bad', 'Probably not', `The only way found leaves just ${fmtGap(gap)} to spare all round (none with ${fmtGap(0.15)}), too little to steer a caravan by eye. A motor mover may get it in. The steps below show that way, for interest.`);
+  if (!widenedTo && gap < 0.15) offer(ASK, () => widen(input));
   const t = tinyMoves(r);
   if (t && gap >= 0.15) sayMore(`${t === 1 ? 'One move is' : t + ' moves are'} shorter than half a metre, which takes careful inching.`);
   const steps = describe(rig, sc, r.start, r.segs).map((s) => ({ ...s, from: Math.max(0, s.from - cut) }));
-  page.show({ rig, sc, poses, stop: stopAt - cut, marks: steps.slice(1).map((s) => Math.min(s.from, poses.length - 1)).concat(poses.length - 1) }, poses.length, steps);
-  $('note').textContent = 'Steering positions are for the car’s wheel. In real life you correct as you go: watch the caravan, not the numbers.';
+  page.show({ rig, sc, was: widenedTo ? input.was : 0, poses, stop: stopAt - cut, marks: steps.slice(1).map((s) => Math.min(s.from, poses.length - 1)).concat(poses.length - 1) }, poses.length, steps);
+  $('note').textContent = (widenedTo ? 'The two red dashed marks show where the gateway’s sides are today. ' : '') + 'Steering positions are for the car’s wheel. In real life you correct as you go: watch the caravan, not the numbers.';
 }
 
 let job = 0, asked = false, last = null;
@@ -194,6 +206,30 @@ async function check() {
     if (r.error) break;
   }
   last();
+}
+// "How wide would the gateway need to be?": a gateway through which a way was found with 15 cm to spare all round,
+// the least this page calls doable by eye. The gateway grows equally on both sides; the drive behind it stays as it is
+// unless the gateway outgrows it. Widths in steps of 5 cm; up to 5 m wider than now.
+const WIDEN_GAP = 0.15;
+function widened(input, g) {
+  const s = input.scene, d = (g - s.opening) / 2;
+  return { ...input, was: input.was ?? s.opening, grew: d > Math.min(s.spaceLeft, s.spaceRight) + 1e-9, scene: { ...s, opening: g, openingX: -d, spaceLeft: Math.max(0, s.spaceLeft - d), spaceRight: Math.max(0, s.spaceRight - d) } };
+}
+async function widen(input) {
+  const id = ++job; last = null; page.clear(); say('', 'Trying wider gateways…', 'This can take a minute or two.');
+  // nothing narrower than the caravan plus the gaps is worth trying
+  const lo = Math.max(input.scene.opening, Math.ceil((input.rig.trailer.width + 2 * WIDEN_GAP) * 20 - 1e-6) / 20 - 0.05), up = (a) => Math.round((lo + a) * 100) / 100;
+  const w = await widenUntilOk(lo, [up(0.5), up(1), up(2.5), up(5)], 0.05, async (g) => {
+    say('', 'Trying wider gateways…', `Now ${form.say(g)}.`);
+    const r = await search(widened(input, g), WIDEN_GAP, 0, true); // any way will do while narrowing down
+    return id === job ? r : null;
+  });
+  if (!w || id !== job) return;
+  if (!w.ok) { last = () => fail(w.result, input, w.tried); last(); return; }
+  const wide = widened(input, w.width), r = await search(wide, WIDEN_GAP, 3000, true); // now the best way at that width
+  if (id !== job) return;
+  const best = r.ok ? r : w.result;
+  last = () => show(best, wide, WIDEN_GAP, w.width); last();
 }
 $('form').addEventListener('submit', (e) => { e.preventDefault(); asked = true; check(); });
 $('share').addEventListener('click', () => form.share($('share')));

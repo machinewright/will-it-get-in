@@ -34,3 +34,23 @@ export function makeRunner(url) {
 }
 // No route: the firmest reason any search gave.
 export const noRoute = (results) => results.find((r) => r.error) ?? { ok: false, reason: ['start', 'garage', 'exhausted', 'cap'].find((w) => results.some((r) => r.reason === w)) ?? 'exhausted' };
+// "How wide would it need to be?": try the wider sizes in `his` in turn until one works, then halve between the last
+// size with no way found and the one that worked, down to `tol`. probe(width) resolves to a search result, or to null
+// when the page has moved on (then so does this). Reports a width that worked, not a proven narrowest one:
+// a search that finds no way at one width says nothing certain about the widths below it.
+export async function widenUntilOk(lo, his, tol, probe) {
+  let hi = null, good = null;
+  for (const h of his) {
+    const r = await probe(h); if (!r) return null;
+    if (r.ok) { hi = h; good = r; break; }
+    if (r.error) return { ok: false, tried: h, result: r };
+    lo = h;
+  }
+  if (hi === null) return { ok: false, tried: his.at(-1), result: { ok: false } };
+  while (hi - lo > tol + 1e-9) {
+    const mid = Math.round((lo + hi) / 2 * 100) / 100; if (mid <= lo || mid >= hi) break;
+    const r = await probe(mid); if (!r) return null;
+    if (r.ok) { hi = mid; good = r; } else lo = mid;
+  }
+  return { ok: true, width: hi, result: good };
+}
