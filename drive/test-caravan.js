@@ -41,6 +41,13 @@ check('xc90', 'm', { laneWidth: 10, opening: 2.56, spaceLeft: 0.3, spaceRight: 0
   check('xc90', 'm', { laneWidth: 10, opening: 2.40, spaceLeft: 0.3, spaceRight: 0.3, garageDepth: 9 }, { approach: 'left' }, 'narrow end 2.40 (must be no)');
   ok(yes === before, 'narrow end 2.40: the page says no way is found here');
 }
+// a found route used to be lost here at the final check ('internal'): merged moves are sampled elsewhere than the
+// search's steps. The final check now looks closer before refusing; the route must come back and pass verify.js
+{
+  const before = yes;
+  check('xc90', 'm', { laneWidth: 7, opening: 3.4, spaceLeft: 0.3, spaceRight: 0.3, garageDepth: 9 }, { approach: 'left', margin: 0.15, smoothMs: 3000 }, 'final check looks closer 7/3.4');
+  ok(yes === before + 1, '7 m lane, 3.4 m gateway, 15 cm to spare: a way exists and must not be lost at the final check');
+}
 ok(yes >= 4, `expected at least 4 routes, got ${yes}`);
 console.log(yes, 'routes checked;', fail ? `${fail} FAILED` : 'all passed');
 process.exit(fail ? 1 : 0);

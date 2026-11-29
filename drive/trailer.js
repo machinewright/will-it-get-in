@@ -290,10 +290,12 @@ function rebuildRig(nodes, i, step) {
   return { start: chain[0].p, segs, shunts };
 }
 
+// The move check's bound holds for any sample spacing; a finer one only wastes less. Merged moves are sampled at
+// other places than the search's own steps, so a move that fails at 4 cm is looked at again at 1 cm before it is refused.
 function rigFeasible(rig, scene, start, segs, margin) {
   let p = start;
   for (const { dir, k, s } of segs) {
-    if (!rigMoveClear(rig, scene, ...p, dir * s, k, margin)) return false;
+    if (!rigMoveClear(rig, scene, ...p, dir * s, k, margin) && !rigMoveClear(rig, scene, ...p, dir * s, k, margin, 0.01)) return false;
     p = rigAdvance(rig, ...p, dir * s, k);
   }
   return trailerThrough(rig, scene, ...p);
