@@ -183,7 +183,7 @@ function plan(car, scene, opts = {}) {
   const nTh = opts.headings ?? 72, steerCost = opts.steerCost ?? 1.5, shuntCost = opts.shuntCost ?? 20, maxStates = opts.maxStates ?? 400000;
   const minRun = opts.minRun ?? 0; // shortest move between two switches of direction (and the last move)
   // sample spacing of the move check (see moveClear): a move passes only if it keeps about margin + delta / 2, so
-  // 4 cm (cars, with their 5 cm margin and metres of room) costs a chair in a doorway 2 cm a side; mobility.js asks for less
+  // the default 4 cm costs 2 cm a side; the car and wheelchair pages ask for 1 cm (car/worker.js, mobility.js)
   const delta = opts.delta;
   const xMin = scene.ox - 12 - car.L, xMax = scene.ox + scene.g + 12 + car.L;
   const ks = opts.ks ?? [-1, -0.5, 0, 0.5, 1].map(f => f / car.R);
@@ -261,7 +261,7 @@ function planBack(car, scene, opts = {}) {
   const nTh = opts.headings ?? 72, steerCost = opts.steerCost ?? 1.5, shuntCost = opts.shuntCost ?? 20, maxStates = opts.maxStates ?? 400000;
   const minRun = opts.minRun ?? 0; // shortest move between two switches of direction (and the last move)
   // sample spacing of the move check (see moveClear): a move passes only if it keeps about margin + delta / 2, so
-  // 4 cm (cars, with their 5 cm margin and metres of room) costs a chair in a doorway 2 cm a side; mobility.js asks for less
+  // the default 4 cm costs 2 cm a side; the car and wheelchair pages ask for 1 cm (car/worker.js, mobility.js)
   const delta = opts.delta;
   const xMin = scene.ox - 12 - car.L, xMax = scene.ox + scene.g + 12 + car.L;
   const ks = opts.ks ?? [-1, -0.5, 0, 0.5, 1].map(f => f / car.R);

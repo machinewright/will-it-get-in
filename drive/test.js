@@ -8,7 +8,7 @@ const MODES = [{ offset: OFFS[0] }, { offset: OFFS[0], backward: true }, { offse
 
 function check(car, sp, opts = {}, label = '') {
   const sc = c.makeScene(sp);
-  const r = c.solve(car, sc, { maxStates: 200000, smoothMs: 800, ...opts });
+  const r = c.solve(car, sc, { maxStates: 200000, smoothMs: 800, delta: 0.01, ...opts }); // delta: as car/worker.js
   if (!r.ok) { console.log(label, 'no', r.reason); return r; }
   yes++;
   // the lane is the same everywhere more than a car length from the opening, so only the last 3 m of

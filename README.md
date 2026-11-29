@@ -23,8 +23,8 @@ One question, four things that have to get through a tight spot:
 - Wheelchair: a narrower part on the way to the doorway (a doorway you come through first, a cupboard) can be entered
   (`narrow` in `drive/mobility.js`): taken to stay that narrow all the way back, so it can only cost a yes. Both
   searches start from, or must be reachable straight through, that strip (`scene.entry` in `drive/core.js`).
-- The move check (`moveClear`) passes a move only if it keeps about margin + spacing / 2. Chairs and scooters use a
-  1 cm spacing (cars 4 cm): a 65 cm chair at a 2 cm gap gets its first yes at a 71 cm doorway (74 cm before). The
+- The move check (`moveClear`) passes a move only if it keeps about margin + spacing / 2. Chairs, scooters and cars use a
+  1 cm spacing (the caravan search still 4 cm): a 1.80 m car at a 5 cm gap gets its first yes at 1.92 m (1.95 m before); a 65 cm chair at a 2 cm gap gets its first yes at a 71 cm doorway (74 cm before). The
   final check of a found route looks closer before refusing it, so routes are no longer lost when steps are merged.
 - After a no, the car, caravan and wheelchair pages can say how wide the opening would need to be
   (`widenUntilOk` in `ui/runner.js`, `test/widen.test.js`): a width at which a way was found, never claimed to be the narrowest.
