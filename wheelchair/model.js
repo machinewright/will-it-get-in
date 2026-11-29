@@ -21,6 +21,19 @@ export function makeInput(v) {
   }
   return { dev, hall, margin: v.hM, approach: v.from, corner: v.place === 'corner' };
 }
+// Sizes that are probably a slip of unit or digit. Returns a sentence, or null.
+export function unlikely(v) {
+  const room = v.place === 'room', out = (x, a, b) => !(x >= a && x <= b);
+  if (out(v.hW, 0.5, 4)) return 'The hallway should be between 50 cm and 4 m wide (20 to 157 in). Is it in the right units?';
+  if (out(v.hG, 0.4, room ? 2 : 4)) return room ? 'The doorway should be between 40 cm and 2 m wide (16 to 79 in). Is it in the right units?' : 'The hallway round the corner should be between 40 cm and 4 m wide (16 to 157 in). Is it in the right units?';
+  if (v.hM > 0.5) return 'The gap to keep should be at most 50 cm (20 in). Is it in the right units?';
+  if (room && out(v.hT, 0.03, 1)) return 'The wall should be between 3 cm and 1 m thick (1 to 39 in). Is it in the right units?';
+  if (room && out(v.hD, 0.3, 30)) return 'The room should be between 30 cm and 30 m deep. Is it in the right units?';
+  return room && v.door === 'out' ? 'A door that opens into the hallway isn’t covered: standing open, it blocks part of the hallway the turn needs.' : null;
+}
+// Routes nobody would drive casually: many changes between forward and back, a move of only a few centimetres, or
+// backing and shuffling long before the doorway. moves: the distances between changes of direction, metres.
+export const fiddly = ({ shunts, moves, early }) => shunts >= 3 || moves.some((s) => s < 0.15) || early > 2;
 // Widen the doorway equally on both sides (room unchanged), or, round a corner, widen both legs by the same amount.
 export function widened(input, by) {
   const h = input.hall;

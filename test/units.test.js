@@ -12,3 +12,8 @@ test('what a field shows reads back as (nearly) the same length', () => {
     assert.ok(Math.abs(parseLen(showLen(m, u), u) - m) <= tol + 1e-9, `${m} ${u}: ${showLen(m, u)}`);
   assert.equal(showLen(2.5908, 'ft'), `8' 6"`); assert.equal(showLen(0.3047, 'ft'), `1'`); assert.equal(sayLen(2.4384, 'ft'), '8 ft'); assert.equal(sayLen(0.82, 'm'), '82 cm');
 });
+test('widths needed are never rounded down, room to spare never up', () => {
+  for (const u of ['m', 'cm', 'in', 'ft']) for (let m = 0.01; m < 4; m += 0.00137) {
+    assert.ok(parseLen(sayLen(m, u, 1), u) >= m - 1e-6, `${m} ${u}`); assert.ok(parseLen(sayLen(m, u, -1), u) <= m + 1e-6, `${m} ${u}`);
+  }
+});

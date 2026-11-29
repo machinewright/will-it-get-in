@@ -40,7 +40,7 @@ const FIELDS = {
   ],
 };
 const NOTES = {
-  corner: 'Measure each hallway at its narrowest, wall to wall (skirting boards, radiators and door frames stick out).',
+  corner: 'How long the hallways are doesn’t matter here: each is taken to run on as far as it needs to. Measure their widths at the narrowest, wall to wall (skirting boards, radiators and door frames stick out).',
   sideDoor: 'Measure the door opening with the door fully open, between the door stops (and the open door itself, if it sticks into the opening). It works the same in either direction: hallway into room, or room into hallway.',
   roomDoor: 'For a door between two rooms, or the front door from outside. Measure the opening with the door fully open, between the door stops.',
   stairs: 'Headroom (E): find where the ceiling comes lowest over the stairs (usually the edge of the floor above) and measure straight up from the edge of the step below it. The hallway at the bottom is taken to be as wide as the stairs. G is the hallway the top of the stairs turns into; 0 if you go straight on.',
@@ -55,6 +55,8 @@ const show = (cm) => (state.unit === 'in' ? +(cm / IN).toFixed(1) : +cm.toFixed(
 const typed = (el) => parseLen(el.value, state.unit) * 100; // what a length field says, in cm
 const fmt = (cm) => (state.unit === 'in' ? `${(cm / IN).toFixed(1)} in` : `${Math.round(cm)} cm`);
 
+const fmtUp = (cm) => (state.unit === 'in' ? `${(Math.ceil(cm / IN * 10 - 1e-6) / 10).toFixed(1)} in` : `${Math.ceil(cm - 1e-6)} cm`);
+const fmtDown = (cm) => (state.unit === 'in' ? `${(Math.floor(cm / IN * 10 + 1e-6) / 10).toFixed(1)} in` : `${Math.floor(cm + 1e-6)} cm`);
 function valid(s) {
   const pos = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 5000;
   if (!s || typeof s !== 'object' || !(s.kind in FIELDS) || !['cm', 'in'].includes(s.unit ?? 'cm')) return false;
@@ -123,7 +125,7 @@ function readForm() {
 document.querySelector('#form').addEventListener('input', (e) => {
   const el = e.target;
   if (el.type !== 'text') return;
-  clearAnswer('Numbers changed');
+  dropHash(); clearAnswer('Numbers changed');
   const v = isCount(el.dataset.key) ? Number(el.value) : typed(el);
   if (!(v >= 0)) return;
   if (['L', 'D', 'H'].includes(el.id)) state[el.id] = v;
@@ -131,9 +133,10 @@ document.querySelector('#form').addEventListener('input', (e) => {
   else if (el.dataset.key) state.spot[state.kind] = { ...state.spot[state.kind], [el.dataset.key]: isCount(el.dataset.key) ? Math.round(v) : v };
   save();
 });
-$('#isSofa').addEventListener('change', () => { state.isSofa = $('#isSofa').checked; $('#sofaFields').hidden = !state.isSofa; save(); clearAnswer('Numbers changed'); });
+$('#isSofa').addEventListener('change', () => { state.isSofa = $('#isSofa').checked; dropHash(); $('#sofaFields').hidden = !state.isSofa; save(); clearAnswer('Numbers changed'); });
 $('#unit').addEventListener('change', () => { state.unit = $('#unit').value; renderForm(); save(); clearAnswer('Units changed'); });
-document.querySelectorAll('input[name=kind]').forEach((r) => r.addEventListener('change', () => { state.kind = r.value; renderForm(); save(); clearAnswer('Tight spot changed'); }));
+document.querySelectorAll('input[name=kind]').forEach((r) => r.addEventListener('change', () => { state.kind = r.value; dropHash(); renderForm(); save(); clearAnswer('Tight spot changed'); }));
+const dropHash = () => { if (location.hash.startsWith('#c=')) history.replaceState(null, '', location.pathname + location.search); };
 // An answer belongs to the sizes it was worked out for: hide it when those change or a new check starts.
 function clearAnswer(why) {
   runId++; stop(); if (worker) { worker.terminate(); worker = null; }
@@ -209,10 +212,10 @@ function showResult(m, dims, kind, params) {
 }
 
 function showWider(m, kind) {
-  if (m.atLeast) { $('#wider').innerHTML = `The opening would have to be at least ${fmt(m.atLeast)} wide for this box. That much is certain; whether it would be enough, I couldn't settle quickly.`; return; }
-  const what = kind === 'corner' ? `both hallways ${fmt(m.by)} wider (${fmt(m.to[0])} and ${fmt(m.to[1])})`
-    : kind === 'stairs' ? (m.keys.length > 1 ? `the stairs and the hallway at the top both ${fmt(m.by)} wider (${fmt(m.to[0])} and ${fmt(m.to[1])})` : `stairs ${fmt(m.by)} wider (${fmt(m.to[0])})`)
-      : `a door opening ${fmt(m.by)} wider (${fmt(m.to[0])})`;
+  if (m.atLeast) { $('#wider').innerHTML = `The opening would have to be at least ${fmtUp(m.atLeast)} wide for this box. That much is certain; whether it would be enough, I couldn't settle quickly.`; return; }
+  const what = kind === 'corner' ? `both hallways ${fmtUp(m.by)} wider (${fmtUp(m.to[0])} and ${fmtUp(m.to[1])})`
+    : kind === 'stairs' ? (m.keys.length > 1 ? `the stairs and the hallway at the top both ${fmtUp(m.by)} wider (${fmtUp(m.to[0])} and ${fmtUp(m.to[1])})` : `stairs ${fmtUp(m.by)} wider (${fmtUp(m.to[0])})`)
+      : `a door opening ${fmtUp(m.by)} wider (${fmtUp(m.to[0])})`;
   $('#wider').innerHTML = `It would get through with ${what}.`;
 }
 
@@ -220,10 +223,10 @@ function showLongest(m, dims, isSofa) {
   const what = `with this depth (${fmt(dims[1])}) and height (${fmt(dims[2])})`;
   let t;
   if (m.value) t = isSofa
-    ? `A sofa of this shape (${what.replace('with ', 'same ')}, seat, back and arms) gets through here at <b>${fmt(m.value)}</b> long; at a centimetre longer I found no way. (Its arms sit at its ends, so a shorter sofa isn't simply a part of a longer one: check other lengths on their own.)`
-    : `A box ${what} gets through here up to <b>${fmt(m.value)}</b> long. (I found a way at that length, and none a centimetre longer.)`;
-  else if (m.atLeast) t = `Length isn't what limits it here: ${isSofa ? 'one' : 'a box'} ${what} got through at every length I tried, up to ${fmt(m.atLeast)}.`;
-  else if (m.between) t = `${isSofa ? 'A sofa' : 'A box'} ${what} gets through here up to at least ${fmt(m.between[0])} long; I couldn't settle lengths between that and ${fmt(m.between[1])} (the searches got too long).`;
+    ? `A sofa of this shape (${what.replace('with ', 'same ')}, seat, back and arms) gets through here at <b>${fmtDown(m.value)}</b> long; at a centimetre longer I found no way. (Its arms sit at its ends, so a shorter sofa isn't simply a part of a longer one: check other lengths on their own.)`
+    : `A box ${what} gets through here up to <b>${fmtDown(m.value)}</b> long. (I found a way at that length, and none a centimetre longer.)`;
+  else if (m.atLeast) t = `Length isn't what limits it here: ${isSofa ? 'one' : 'a box'} ${what} got through at every length I tried, up to ${fmtDown(m.atLeast)}.`;
+  else if (m.between) t = `${isSofa ? 'A sofa' : 'A box'} ${what} gets through here up to at least ${fmtDown(m.between[0])} long; I couldn't settle lengths between that and ${fmt(m.between[1])} (the searches got too long).`;
   else if (m.none || m.skip) t = '';
   else t = 'I couldn\'t work out the longest that would get through (the searches got too long).';
   $('#longest').innerHTML = t; $('#longest').hidden = !t;
@@ -286,6 +289,7 @@ for (const [id, mode] of [['#vAngled', 'angled'], ['#vAbove', 'above']]) {
 addEventListener('resize', () => draw());
 
 $('#share').addEventListener('click', async () => {
+  const { errs } = readForm(); if (errs.length) { clearAnswer(); complain('Fill in every size first: a link with a blank would show someone else’s number.'); errs[0].focus(); return; }
   const url = location.href.split('#')[0] + '#c=' + encodeURIComponent(JSON.stringify({ unit: state.unit, L: state.L, D: state.D, H: state.H, kind: state.kind, spot: { [state.kind]: state.spot[state.kind] }, isSofa: !!state.isSofa, shape: state.shape }));
   history.replaceState(null, '', url);
   try { await navigator.clipboard.writeText(url); $('#share').textContent = 'Link copied'; } catch { $('#share').textContent = 'Link is in the address bar'; }
@@ -320,9 +324,9 @@ const DIAGRAM = {
     <line x1="49" y1="150" x2="170" y2="78.5" stroke="#667080" stroke-dasharray="3 3"/>
     ${arrow(25, 86, 25, 148)}${tag(40, 115, 'F')}${arrow(92, 87, 92, 117)}${tag(106, 98, 'E')}
     ${arrow(150, 98, 172, 98)}${tag(162, 116, 'D')}${arrow(182, 86, 182, 98)}${tag(197, 92, 'C')}
-    <text x="212" y="112" style="${T}; font-weight:400; font-size:12px; fill:#667080">B: steps (6 here)</text>
-    <text x="212" y="130" style="${T}; font-weight:400; font-size:12px; fill:#667080">A: stair width</text>
-    <text x="212" y="148" style="${T}; font-weight:400; font-size:12px; fill:#667080">G: hallway at top</text>
+    <text x="212" y="112" style="${T}; font-weight:400; font-size:12px; fill:#fff">B: steps (6 drawn)</text>
+    <text x="212" y="130" style="${T}; font-weight:400; font-size:12px; fill:#fff">A: stair width</text>
+    <text x="212" y="148" style="${T}; font-weight:400; font-size:12px; fill:#fff">G: hallway at top</text>
     <text x="8" y="20" style="${T}; font-weight:400; font-size:12px; fill:#667080">From the side. Dashes: the slope through</text>
     <text x="8" y="36" style="${T}; font-weight:400; font-size:12px; fill:#667080">the step edges. E: lowest headroom.</text>`,
 };

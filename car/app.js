@@ -1,13 +1,14 @@
 import { makeForm } from '../ui/form.js';
 import { makeRunner, noRoute } from '../ui/runner.js';
-import { makePage, $, say, sayMore, offer, times, tidyError } from '../ui/page.js';
+import { makePage, $, say, sayMore, offer, times, tidyError, clashes } from '../ui/page.js';
 import { CARS, CAR_IDS } from '../ui/cars.js';
 import * as P from '../ui/plan.js';
 const D = self.DriveIn, runner = makeRunner('worker.js');
 
 const applyPreset = () => { const p = CARS[$('preset').value]; $('presetNote').textContent = p ? p.note : ''; if (p) for (const [id, k] of CAR_IDS) form.set(id, p[k]); };
 const applyKind = () => { const drive = $('sKind').value === 'drive'; document.querySelectorAll('.garageOnly').forEach((e) => { e.hidden = drive; }); };
-const form = makeForm($('form'), { key: 'car', units: ['m', 'ft'], onEdit(el) {
+const form = makeForm($('form'), { key: 'car', units: ['m', 'ft'], onEdit(el, wrong) {
+  if (wrong) { job++; runner.cancel(); last = null; page.clear(); say('bad', wrong); return; }
   if (el.id === 'preset') { applyPreset(); form.save(); }
   else if (CAR_IDS.some(([id]) => id === el.id)) { $('preset').value = ''; $('presetNote').textContent = ''; form.save(); }
   applyKind(); stale(el.id === 'units');
@@ -50,7 +51,10 @@ function scenery({ ctx, w }, V, input, sc, letters) {
 function drawPlan(g) {
   const input = read(), sc = form.ok() && attempt(() => D.makeScene(input.scene));
   if (!sc) { P.text(g.ctx, 'Enter every measurement to see the plan', g.w / 2, g.h / 2); return; }
-  scenery(g, P.fit(boxFor(input, sc), g.w, g.h), input, sc, true);
+  const V = P.fit(boxFor(input, sc), g.w, g.h), c = attempt(() => D.makeCar(input.car));
+  scenery(g, V, input, sc, true);
+  // the car, for scale, waiting in the lane
+  if (c) P.outline(g.ctx, V, D.bodyAt(c, input.approach === 'right' ? sc.cx - 1.2 : sc.cx + 1.2, sc.w / 2, input.approach === 'right' ? Math.PI : 0), P.C.main, [5, 4]);
 }
 function drawFrame(g, r, i) {
   const V = P.fit(boxFor(r.input, r.sc, r.poses, r.car), g.w, g.h);
@@ -84,7 +88,7 @@ async function search(input) {
 
 // --- words ---
 const fmt = (m) => (form.unit() === 'm' && m >= 0.995 ? `${m.toFixed(1)} m` : form.say(m));
-const fmtW = (m) => (form.unit() === 'm' ? `${m.toFixed(2)} m` : form.say(m));
+const fmtW = (m, dir = 0) => (form.unit() === 'm' ? `${(dir > 0 ? Math.ceil(m * 100 - 1e-6) / 100 : m).toFixed(2)} m` : form.say(m, dir));
 function wheel(k, R) { const f = Math.round(k * R * 2) / 2; return f === 0 ? 'steering wheel straight' : `steering wheel turned ${Math.abs(f) === 1 ? 'fully' : 'halfway'} ${f > 0 ? 'left' : 'right'}`; }
 const turned = (s) => (Math.abs(s.k) > 1e-9 ? `, turning the car through ${Math.round(s.s * Math.abs(s.k) * 180 / Math.PI)}°` : '');
 const PIECE = 0.06, count = (s) => Math.max(1, Math.ceil(s.s / PIECE), Math.ceil(Math.abs(s.k) * s.s / 0.25)); // frames per move, as in D.segPoses
@@ -109,10 +113,14 @@ function describe(car, scene, start, segs) {
 function fail(input, r, triedWidth) {
   if (r.error) { say('bad', 'Those numbers don’t work together', r.error); return; }
   if (triedWidth) { say('bad', `No way found, even with an opening ${fmtW(triedWidth)} wide`, 'So the opening may not be what limits it. It isn’t a proof that nobody could do it.'); return; }
-  if (r.reason === 'start') say('bad', 'No: the car doesn’t fit along the lane', 'Not with that gap on both sides.');
-  else if (r.reason === 'garage') say('bad', input.drive ? 'No: the car doesn’t fit through the gateway' : 'No: the car doesn’t fit in the garage', 'Even parked straight, not with that gap all round.');
+  const { car: c, scene: s, margin: m } = input, w = c.width + 2 * m;
+  const why = clashes([['The lane', s.laneWidth, w, 'the car with that gap on both sides'], ['The opening', s.opening, w, 'the car with that gap on both sides'],
+    ['The garage’s depth', s.garageDepth, c.length + m, 'the car, parked straight, with that gap behind it']], fmtW);
+  if (why) say('bad', 'No way found to get it in', why);
+  else if (r.reason === 'start') say('bad', 'No way found to line the car up in the lane', 'Not with that gap on both sides.');
   else {
-    if (r.reason === 'cap') say('bad', 'No way found in the time the search had', 'It gave up before finishing, so this is a weaker no.');
+    if (r.reason === 'garage') say('bad', 'No way found to park it inside', 'Parked straight, it comes too close to something for that gap. Check the widths, the room beside the opening and the depth.');
+    else if (r.reason === 'cap') say('bad', 'No way found before the search gave up', 'It reached its size limit before finishing, so this is a weaker no.');
     else say('bad', 'No way found to get it in', 'Not with that gap all round. That isn’t a proof that nobody could do it.');
     offer('How wide would the opening need to be?', () => widen(input));
   }
@@ -122,7 +130,7 @@ function show(input, r, widenedTo) {
   let start = r.start; // show the last 2.5 m before the first manoeuvre, not the whole lane
   if (segs[0].k === 0 && segs[0].s > 2.5) { start = D.advance(...start, segs[0].dir * (segs[0].s - 2.5), 0); segs[0].s = 2.5; }
   const n = r.shunts, how = segs.at(-1).dir > 0 ? 'forwards' : 'in reverse', poses = D.segPoses(start, segs, PIECE), steps = describe(car, sc, start, segs);
-  say('good', widenedTo ? `It would get in with an opening ${fmtW(widenedTo)} wide` : 'Yes, it gets in',
+  say('good', widenedTo ? `It would get in with an opening ${fmtW(widenedTo, 1)} wide` : 'Yes, it gets in',
     n === 0 ? `${how === 'forwards' ? 'Forwards' : 'In reverse'}, in one go.` : `${how === 'forwards' ? 'Nose first' : 'Back first'}, switching between forward and reverse ${times(n)}.`);
   const t = tiny(r);
   if (t || n >= 5) sayMore(`Very tight: ${t ? `${t === 1 ? 'one move is' : t + ' moves are'} shorter than half a metre` : `that’s ${n} switches`}, which takes centimetre-accurate driving. Real life needs more room: try a bigger gap to keep (say ${fmt(0.15)}) to see a more forgiving way, if there is one.`);

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="../ui/style.css">
 </head>
 <body>
-<header class="top"><div><a class="brand" href="../">Will it get in?</a><nav aria-label="What needs to get in"><a href="../">Furniture</a><a href="../car/">Car</a><a href="../caravan/">Caravan</a><a href="../wheelchair/" aria-current="page">Wheelchair or scooter</a></nav></div></header>
+<header class="top"><div><a class="brand" href="../">Will it get in?</a><nav aria-label="What needs to get in"><a href="../">Furniture</a><a href="../car/">Car</a><a href="../caravan/">Caravan</a><a href="../wheelchair/" aria-current="page">Wheelchair<span class="x"> or scooter</span></a></nav></div></header>
 <main>
 <div class="intro">
 <h1>Will my wheelchair or scooter get through?</h1>
@@ -42,7 +42,7 @@ occupational therapist. <a href="#how">What it assumes</a></p>
     <label class="f"><span class="name"><b class="tag">3</b>Back to drive axle</span><span class="hint">Back of the chair to the middle of the big wheels; scooter: to the back axle</span><span class="inp"><input id="dA" data-len="0.55" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
     <label class="f"><span class="name"><b class="tag">4</b>Width at the front</span><span class="hint">Across your feet or footplates; the scooter’s nose</span><span class="inp"><input id="dWf" data-len="0.45" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
     <label class="f wide"><span class="name"><b class="tag">5</b>Length of the narrower front</span><span class="hint">From the front back to where it is full width; 0 if it’s the same width all along</span><span class="inp"><input id="dLf" data-len="0.35" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
-    <label class="f wide scooterOnly"><span class="name">Turning circle</span><span class="hint">Across the circle its outermost point sweeps at full lock. A spec sheet’s turning <em>radius</em>, doubled, is a starting point, but measure your own if the answer is close</span><span class="inp"><input id="dX" data-len="2.4" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
+    <label class="f wide scooterOnly"><span class="name"><b class="tag">6</b>Turning circle</span><span class="hint">Across the circle its outermost point sweeps at full lock. A spec sheet’s turning <em>radius</em>, doubled, is a starting point, but measure your own if the answer is close</span><span class="inp"><input id="dX" data-len="2.4" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
   </div>
 <p class="note">You can also type units: 180 cm, 1.8 m, 5' 11", 71 in.</p>
   </div>
@@ -53,11 +53,11 @@ occupational therapist. <a href="#how">What it assumes</a></p>
     <label class="f"><span class="name"><b class="tag">A</b>Hallway width</span><span class="hint">At its narrowest near the turn</span><span class="inp"><input id="hW" data-len="1" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
     <label class="f"><span class="name"><b class="tag">B</b><span id="gName">Doorway, clear width</span></span><span class="hint"><span id="gHint">Door open: from the frame to the door</span></span><span class="inp"><input id="hG" data-len="0.82" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
     <label class="f roomOnly"><span class="name"><b class="tag">C</b>Wall thickness</span><span class="hint">Depth of the door frame</span><span class="inp"><input id="hT" data-len="0.12" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
-    <label class="f roomOnly"><span class="name"><b class="tag">F</b>Room depth</span><span class="hint">From the door wall straight across</span><span class="inp"><input id="hD" data-len="3" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
-    <label class="f roomOnly"><span class="name"><b class="tag">D</b>Room, near side</span><span class="hint">Doorway’s edge to the side wall, on the side you come from</span><span class="inp"><input id="hSL" data-len="1" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
-    <label class="f roomOnly"><span class="name"><b class="tag">E</b>Room, far side</span><span class="hint">Doorway’s edge to the other side wall</span><span class="inp"><input id="hSR" data-len="1.5" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
-    <label class="f wide roomOnly"><span class="name">The door</span><select id="hDoor"><option value="near" selected>opens into the room, hinged on the side you come from</option><option value="far">opens into the room, hinged on the far side</option><option value="none">no door, or it opens flat against a wall</option></select></label>
-    <label class="f wide"><span class="name">You come along the hallway</span><select id="hA"><option value="left" selected>from the left</option><option value="right">from the right</option></select></label>
+    <label class="f roomOnly"><span class="name"><b class="tag">D</b>Room depth</span><span class="hint">Inside the room: from the inside face of the door wall to the wall opposite</span><span class="inp"><input id="hD" data-len="3" autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
+    <label class="f roomOnly"><span class="name"><b class="tag">E</b>Room, near side</span><span class="hint">Doorway’s edge to the side wall, on the side you come from</span><span class="inp"><input id="hSL" data-len="1" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
+    <label class="f roomOnly"><span class="name"><b class="tag">F</b>Room, far side</span><span class="hint">Doorway’s edge to the other side wall</span><span class="inp"><input id="hSR" data-len="1.5" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
+    <label class="f wide roomOnly"><span class="name">The door</span><select id="hDoor"><option value="near" selected>opens into the room, hinged on the side you come from</option><option value="far">opens into the room, hinged on the far side</option><option value="none">no door, or it opens flat against a wall inside the room</option><option value="out">opens into the hallway</option></select></label>
+    <label class="f wide"><span class="name">Coming along the hallway, the doorway or corner is</span><select id="hA"><option value="left" selected>on your right</option><option value="right">on your left</option></select></label>
     <label class="f wide roomOnly"><span class="name">Beyond the doorway, the hallway</span><select id="hEnd"><option value="on" selected>carries on</option><option value="ends">ends</option></select></label>
     <label class="f wide roomOnly" id="endLabel"><span class="name"><b class="tag">G</b>Hallway end</span><span class="hint">How far past the doorway’s far edge</span><span class="inp"><input id="hE" data-len="0.2" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
     <label class="f wide"><span class="name">Gap to keep</span><span class="hint">From every wall and the door, all the way</span><span class="inp"><input id="hM" data-len="0.02" data-zero autocomplete="off" inputmode="text"><i class="suffix" aria-hidden="true"></i></span></label>
@@ -110,7 +110,7 @@ leaves; round a corner, the whole chair or scooter has to end at least a wall's 
 <p>Other things it simply assumes, and they can make a yes wrong: the hallway is straight and no narrower all along
 the part your route uses; the room is an empty box, so a bed, a basin or a radiator near the door isn't there; a
 door that opens into the hallway, or can't open to 90°, isn't covered; the door handle doesn't stick out into the gap;
-and the floor is flat.</p>
+the floor is flat; nobody is walking behind to push; and a wheelchair turns exactly about the middle of its drive wheels.</p>
 <p>A plausibility check against measurements of real people: the IDeA Center's study of wheeled mobility for the US Access
 Board had users turn a right angle in a mock hallway whose two legs were widened together until they got round,
 using short back-and-forth moves if they liked. Half the wheelchair users needed at least 85 cm and 95% got round in
@@ -118,8 +118,7 @@ using short back-and-forth moves if they liked. Half the wheelchair users needed
 The example chairs on this page, which are on the large side, get round an L in 90 to 97.5 cm, and the example scooter in
 102.5 cm, with a 2 cm gap: inside the measured range. The study's device sizes aren't public, so this checks that the
 answers are realistic, not that they match a particular chair.</p>
-<p>"No way found" means none of the searches found one; it isn't proof that nobody could do it. In tests a finer, slower
-search sometimes got through 2.5 to 5 cm narrower. And real life needs more room than this, not less: nobody steers to
+<p>"No way found" means none of the searches found one; it isn't proof that nobody could do it. And real life needs more room than this, not less: nobody steers to
 the centimetre, castors swing, and feet, knuckles and bags move. Thresholds, door closers, rugs and slopes aren't
 modelled. If the answer is "yes, but only just", try a bigger gap to keep.</p>
 </div>

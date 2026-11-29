@@ -20,6 +20,7 @@ function makeDevice({ kind, length: L, width: W, axleFromBack: a, wheelbase: B, 
   if (!(L > 0.5 && L < 2.6)) throw new Error('the length should be between 50 and 260 cm (20 to 102 in). Is it in the right units?');
   if (!(a >= 0 && a <= L)) throw new Error('the drive wheels must be within the length of the device');
   const front = L - a, back = a;
+  if (Wf !== undefined && Lf > 0 && Wf > W + 1e-6) throw new Error('the front is wider than the widest point. Enter the widest measurement of all as the width');
   let body = [[-back, -W / 2], [front, -W / 2], [front, W / 2], [-back, W / 2]];
   if (Wf !== undefined && Wf < W - 1e-6 && Lf > 0) {
     if (!(Wf > 0.1)) throw new Error('the front width should be at least 10 cm');
@@ -34,13 +35,14 @@ function makeDevice({ kind, length: L, width: W, axleFromBack: a, wheelbase: B, 
   else if (kind === 'scooter') {
     if (B !== undefined && !(B > 0.3 && B < front + 1e-9)) throw new Error('the wheelbase must be shorter than the distance from the rear axle to the front');
     // outer front corner at (front, W/2) sweeps the quoted radius: X^2 = front^2 + (R + W/2)^2
-    if (!(X > front)) throw new Error('that turning circle is smaller than the scooter is long. Enter the diameter (twice the radius), in the right units');
+    const least = Math.ceil(200 * front) / 100; // the nose alone, turning about the back axle, sweeps this much
+    if (!(X > front)) throw new Error(`that turning circle is too small: turning about its back axle, the front of this scooter alone sweeps a circle ${Math.round(least * 100)} cm (${Math.ceil(least / 0.0254)} in) across. Enter the diameter (twice the radius), and check the length and the back axle`);
     // the outermost corner sweeps radius X: every corner (u, v) has u^2 + (R + |v|)^2 <= X^2, one with equality
     R = Math.min(...body.map(([u, v]) => Math.sqrt(Math.max(0, X * X - u * u)) - Math.abs(v)));
     if (!(R > 0)) throw new Error('that turning circle is too small for a scooter this size. Enter the diameter (twice the radius), in the right units');
     // the front wheel steers at most ~80 degrees on any scooter: R >= B / tan(80 deg)
     // no wheelbase given (the page doesn't ask): assume at least 70% of the rear axle to front distance
-    if (!(R >= (B ?? 0.7 * front) / Math.tan(80 * Math.PI / 180))) throw new Error('that turning circle is tighter than a scooter with this wheelbase can turn. Is it in the right units?');
+    if (!(R >= (B ?? 0.7 * front) / Math.tan(80 * Math.PI / 180))) throw new Error('that turning circle is tighter than a scooter of this length can steer. Enter the diameter (twice the radius), and check the length and the back axle');
   } else throw new Error('unknown kind');
   return { kind, L, W, B: B ?? 0, F: 0, rearOverhang: back, front, body, rho, R, T: W };
 }

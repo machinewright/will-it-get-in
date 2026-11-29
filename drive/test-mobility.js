@@ -20,7 +20,7 @@ function check(name, hp, extra = {}, expect) {
   const segs = r.segs.map(g => ({ ...g })); let start = r.start;
   if (segs[0].k === 0 && segs[0].s > 2) { start = c.advance(...start, segs[0].dir * (segs[0].s - 2), 0); segs[0].s = 2; }
   const P = c.segPoses(start, segs, 0.1), end = P.at(-1);
-  const v = verifyPath(d, sc, P, 0.02 - 0.002);
+  const v = verifyPath(d, sc, P, (extra.margin ?? 0.02) - 0.002);
   ok(v.ok, `${label} verify ${JSON.stringify(v)}`);
   ok(c.inGarage(d, sc, end.x, end.y, end.th), `${label} ends in the room`);
   // negative control: the same route through a doorway only 4 cm wider than the device must fail
@@ -43,6 +43,11 @@ check('scooter3', L(1.05));
 for (const name of ['manual', 'mwd', 'scooter', 'scooter3'])
   for (const hinge of ['left', 'right'])
     for (const [hw, dw] of [[1.0, 0.86], [1.2, 0.80]]) check(name, { hallWidth: hw, doorWidth: dw, wall: 0.12, spaceLeft: 1.0, spaceRight: 1.5, depth: D[name].length + 0.5, door: { hinge, leaf: dw } });
+// from the right, other gaps, a hallway that ends
+for (const name of ['manual', 'mwd', 'scooter']) for (const margin of [0.02, 0.05])
+  check(name, { hallWidth: 1.2, doorWidth: 0.9, wall: 0.12, spaceLeft: 1.5, spaceRight: 1.0, depth: D[name].length + 0.5, endLeft: 0.5, door: { hinge: 'right', leaf: 1.0 } }, { margin, approach: 'right' }, name === 'scooter' ? undefined : true);
+// a front wider than the widest point is refused, not narrowed
+{ let threw = false; try { m.makeDevice({ ...D.mwd, frontWidth: 1, frontLength: 0.4 }); } catch { threw = true; } ok(threw, 'front wider than the body must be refused'); }
 // a device wider than the doorway can never get through
 check('manual', { hallWidth: 1.2, doorWidth: 0.6, wall: 0.12, spaceLeft: 1, spaceRight: 1, depth: 3 }, {}, false);
 // scooter maths: outermost corner sweeps exactly the quoted radius

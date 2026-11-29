@@ -1,6 +1,6 @@
 // The wheelchair page's simplifications must never make the answer less cautious than the place described.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { createRequire } from 'node:module';
-import { makeInput, widened } from '../wheelchair/model.js';
+import { makeInput, widened, unlikely, fiddly } from '../wheelchair/model.js';
 const require = createRequire(import.meta.url), D = require('../drive/core.js'), M = require('../drive/mobility.js');
 const base = { kind: 'chair', place: 'room', from: 'left', door: 'near', end: 'on', dL: 1.1, dW: 0.64, dA: 0.55, dWf: 0.45, dLf: 0.35, dX: 2.4, hW: 1, hG: 0.82, hT: 0.12, hSL: 1, hSR: 1.5, hD: 3, hE: 0.2, hM: 0.02 };
 const scene = (v) => M.makeHall(makeInput({ ...base, ...v }).hall);
@@ -44,4 +44,12 @@ test('widening never takes room away in one part, and never adds room elsewhere'
   assert.ok(Math.abs((b.laneEndRight + b.g) - (a.laneEndRight + a.g) - 0.1) < 1e-9, 'the hallway ends where it did');
   assert.ok(Math.abs(q.hall.door.leaf - r.hall.door.leaf - 0.2) < 1e-9);
   const flush = widened(makeInput({ ...base, end: 'ends', hE: 0.02 }), 0.2); assert.equal(flush.hall.endRight, 0);
+});
+test('slips of unit or digit are asked about, ordinary sizes are not', () => {
+  assert.equal(unlikely(base), null); assert.equal(unlikely({ ...base, place: 'corner', hT: 0, hD: 0 }), null);
+  for (const v of [{ hG: 2.08 }, { hG: 0.082 }, { hW: 10 }, { hM: 2 }, { hT: 1.2 }, { hD: 300 }, { door: 'out' }]) assert.ok(unlikely({ ...base, ...v }), JSON.stringify(v));
+});
+test('fiddly routes are told apart', () => {
+  assert.equal(fiddly({ shunts: 2, moves: [0.5, 0.4], early: 0.5 }), false);
+  for (const r of [{ shunts: 3, moves: [1, 1, 1, 1], early: 0 }, { shunts: 1, moves: [1, 0.1], early: 0 }, { shunts: 0, moves: [1], early: 7.4 }]) assert.equal(fiddly(r), true);
 });

@@ -1,7 +1,7 @@
 import { makeForm } from '../ui/form.js';
 import { makeRunner, noRoute } from '../ui/runner.js';
-import { makePage, $, say, sayMore, offer, times, tidyError } from '../ui/page.js';
-import { makeInput, widened } from './model.js';
+import { makePage, $, say, sayMore, offer, times, tidyError, clashes } from '../ui/page.js';
+import { makeInput, widened, unlikely, fiddly } from './model.js';
 import * as P from '../ui/plan.js';
 const D = self.DriveIn, M = self.Mobility, runner = makeRunner('worker.js');
 
@@ -14,10 +14,17 @@ const TYPES = {
   scooter: { kind: 'scooter', L: 1.25, W: 0.6, Wf: 0.4, Lf: 0.45, A: 0.2, X: 2.4, help: 'Mobility scooter: steered by the tiller, driven by the back wheels.' },
 };
 const DEV_IDS = [['dL', 'L'], ['dW', 'W'], ['dWf', 'Wf'], ['dLf', 'Lf'], ['dA', 'A'], ['dX', 'X']];
+const HINTS = [['dL', 'Back to the tip of your toes or the footplates, whichever is further', 'End to end, with you on it: basket, bumpers, toes'],
+  ['dW', 'At the widest point', 'At the widest point: seat, armrests, tiller or your elbows'],
+  ['dA', 'Back of the chair to the middle of the drive wheels', 'Back of the scooter to the middle of its back wheels'],
+  ['dWf', 'Across your feet or footplates', 'Across the nose, at the very front'],
+  ['dLf', 'From the front back to where it is full width; 0 if it’s the same width all along', 'From the nose back to where it is full width; 0 if it’s the same width all along']];
 function applyType(fill) {
   const t = TYPES[$('dType').value];
   $('typeHelp').textContent = t.help;
   if (fill) for (const [id, k] of DEV_IDS) if (t[k] !== undefined) form.set(id, t[k]);
+  const sc = t.kind === 'scooter';
+  for (const [id, chair, scooter] of HINTS) $(id).closest('label').querySelector('.hint').textContent = sc ? scooter : chair;
   document.querySelectorAll('.scooterOnly').forEach((e) => { e.hidden = t.kind !== 'scooter'; });
 }
 function applyPlace() {
@@ -28,17 +35,19 @@ function applyPlace() {
 }
 // Until someone has put in their own chair, the answer is about the example: say so next to it.
 let own = false;
-const form = makeForm($('form'), { key: 'wheelchair', units: ['cm', 'in'], onEdit(el) {
+const form = makeForm($('form'), { key: 'wheelchair', units: ['cm', 'in'], onEdit(el, wrong) {
+  if (wrong) { job++; runner.cancel(); last = null; page.clear(); say('bad', wrong); return; }
   if (DEV_IDS.some(([id]) => id === el.id)) own = true;
   if (el.id === 'dType') { own = false; applyType(true); form.save(); }
   applyPlace(); stale(el.id === 'units');
 } });
 const isExample = () => { const t = TYPES[$('dType').value]; return !own && DEV_IDS.every(([id, k]) => t[k] === undefined || Math.abs(form.val(id) - t[k]) < 1e-9); };
-function read() {
+function values() {
   const v = { kind: TYPES[$('dType').value].kind, place: $('pKind').value, from: $('hA').value, door: $('hDoor').value, end: $('hEnd').value };
   for (const id of ['dL', 'dW', 'dWf', 'dLf', 'dA', 'dX', 'hW', 'hG', 'hT', 'hSL', 'hSR', 'hD', 'hE', 'hM']) v[id] = form.val(id);
-  return makeInput(v);
+  return v;
 }
+const read = () => makeInput(values());
 const attempt = (f) => { try { return f(); } catch { return null; } };
 
 // --- pictures ---
@@ -63,21 +72,24 @@ function scenery({ ctx, w, h }, V, input, sc, letters) {
     if (!input.corner) {
       const y = V.Y(-sc.t - sc.d * 0.62), x0 = Math.max(V.X(sc.xi0), 0), x1 = Math.min(V.X(sc.xi1), w);
       const a = [x0, V.X(sc.ox)], b = [V.X(sc.ox + sc.g), x1];
-      P.dim(ctx, ...(left ? [a[0], y, a[1], y] : [b[0], y, b[1], y]), 'D');
-      P.dim(ctx, ...(left ? [b[0], y, b[1], y] : [a[0], y, a[1], y]), 'E');
-      P.dim(ctx, V.X(sc.cx), V.Y(-sc.t), V.X(sc.cx), Math.min(h, V.Y(-sc.t - sc.d)), 'F');
+      P.dim(ctx, ...(left ? [a[0], y, a[1], y] : [b[0], y, b[1], y]), 'E');
+      P.dim(ctx, ...(left ? [b[0], y, b[1], y] : [a[0], y, a[1], y]), 'F');
+      P.dim(ctx, V.X(sc.cx), V.Y(-sc.t), V.X(sc.cx), Math.min(h, V.Y(-sc.t - sc.d)), 'D');
       const tx = left ? V.X(sc.ox) - 22 : V.X(sc.ox + sc.g) + 22; // the wall is dark: its thickness is drawn beside the tag
       P.tag(ctx, 'C', tx, (V.Y(0) + V.Y(-sc.t)) / 2);
       const end = left ? sc.laneEndRight : sc.laneEndLeft;
       if (end !== undefined) P.dim(ctx, V.X(left ? sc.ox + sc.g : sc.ox), V.Y(sc.w / 2), V.X(left ? sc.ox + sc.g + end : sc.ox - end), V.Y(sc.w / 2), 'G');
     }
-    P.text(ctx, left ? 'you come in →' : '← you come in', left ? 12 : w - 12, V.Y(sc.w) + 15, { align: left ? 'left' : 'right', color: P.C.main });
+    const ay = V.Y(sc.w / 2), a0 = left ? 8 : w - 8, d = left ? 1 : -1; // the way you come
+    ctx.strokeStyle = P.C.main; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(a0, ay); ctx.lineTo(a0 + 26 * d, ay); ctx.moveTo(a0 + 19 * d, ay - 6); ctx.lineTo(a0 + 26 * d, ay); ctx.lineTo(a0 + 19 * d, ay + 6); ctx.stroke();
   }
 }
 function drawPlan(g) {
   const input = read(), sc = form.ok() && attempt(() => M.makeHall(input.hall));
   if (!sc) { P.text(g.ctx, 'Enter every measurement to see the plan', g.w / 2, g.h / 2); return; }
-  scenery(g, P.fit(boxFor(input, sc), g.w, g.h), input, sc, true);
+  const V = P.fit(boxFor(input, sc), g.w, g.h), d = attempt(() => M.makeDevice(input.dev)), left = input.approach === 'left';
+  scenery(g, V, input, sc, true);
+  if (d) P.outline(g.ctx, V, D.bodyAt(d, left ? sc.ox + sc.g / 2 : sc.ox + sc.g / 2, sc.w / 2, left ? 0 : Math.PI), P.C.main, [5, 4]); // for scale
 }
 function drawFrame(g, r, i) {
   const V = P.fit(boxFor(r.input, r.sc, r.poses, r.dev), g.w, g.h), at = (p) => D.bodyAt(r.dev, p.x, p.y, p.th);
@@ -101,8 +113,8 @@ const JOBS = [{ backward: true, offset: [0, 0, 0] }, { backward: true, offset: [
 // grace 0: only "is there a way?"
 async function search(input, grace = 3000) {
   const res = await runner.run(JOBS.map((j) => ({ dev: input.dev, hall: input.hall, margin: input.margin, approach: input.approach, ...j })), { grace });
-  for (const r of res) if (r.ok) r.shunts = realShunts(r.segs);
-  return res.filter((r) => r.ok).sort((a, b) => a.shunts - b.shunts || a.cost - b.cost)[0] ?? noRoute(res);
+  for (const r of res) if (r.ok) { r.shunts = realShunts(r.segs); r.fiddly = fiddly({ shunts: r.shunts, moves: moveLengths(r.segs), early: earliest(input, r) }); }
+  return res.filter((r) => r.ok).sort((a, b) => a.fiddly - b.fiddly || a.shunts - b.shunts || a.cost - b.cost)[0] ?? noRoute(res);
 }
 // a turn on the spot (only chairs: k = 1/R = 100 per metre; no scooter turns tighter than ~8) is the same motion
 // whether the search stored it as forward or back: it is not a switch between forward and back
@@ -123,8 +135,22 @@ function spinsJoin(segs) {
   return out;
 }
 
+// distances driven between changes of direction, after the drive along the hallway
+function moveLengths(segs) {
+  const rest = spinsJoin(segs[0].k === 0 && segs[0].dir > 0 ? segs.slice(1) : segs), out = [];
+  let dir = 0, spin = false;
+  for (const g of rest) { const s = isSpin(g); if (g.dir === dir) out[out.length - 1] += s ? 0 : g.s; else out.push(s ? 0 : g.s); dir = g.dir; spin ||= s; }
+  return spin && out.length === 1 ? [] : out; // one move that is a turn on the spot is fine
+}
+// how far short of the doorway the first manoeuvre starts (its front, metres)
+function earliest(input, r) {
+  const dev = M.makeDevice(input.dev), sc = M.makeHall(input.hall), g = r.segs[0], lead = g.k === 0 && g.dir > 0 ? g.s : 0, [x, , th] = r.start, right = Math.cos(th) > 0;
+  const front = D.advance(...r.start, lead, 0)[0] + (right ? 1 : -1) * dev.front;
+  return right ? sc.ox - front : front - sc.ox - sc.g;
+}
+
 // --- words ---
-const fmt = (m) => form.say(m);
+const fmt = (m, dir) => form.say(m, dir);
 // reversing, "turning right" is easy to misread (the back swings the other way): say which way you end up facing
 const turnTo = (deg, side, dir) => dir > 0 ? `turning about ${deg}° to the ${side}` : `so you end up facing about ${deg}° further to the ${side}`;
 function stepText(dev, g, last) {
@@ -173,7 +199,8 @@ function describe(input, dev, sc, start, segs) {
   const count = g => Math.max(1, Math.ceil(g.s / PIECE), Math.ceil(Math.abs(g.k) * g.s / TURN));
   let idx = hasLead ? count(lead) : 0;
   const where = Math.abs(dist) < 0.03 ? 'level with' : dist > 0 ? `${fmt(dist)} past` : `${fmt(-dist)} short of`;
-  out.push({ text: `Come along the hallway ${fromLeft ? 'from the left' : 'from the right'}, with your side about ${fmt(y - dev.W / 2)} from the ${input.corner ? 'side you\'ll turn towards' : 'doorway wall'}, and stop when your front is ${where} the edge of the ${input.corner ? 'opening round the corner' : 'doorway'} you reach first.`, from: 0 });
+  const [on, from] = [fromLeft ? 'right' : 'left', input.corner ? 'the opening round the corner' : 'the doorway'];
+  out.push({ text: `Come along the hallway with ${from} on your ${on}, your ${on} side about ${fmt(y - dev.W / 2)} from the wall on that side, and stop when your front is ${where} the edge of ${from} you reach first.`, from: 0 });
   // one step per change between forward and back: the little curves inside it are told as one move with its turns
   // in order (the picture shows the exact path)
   const groups = [];
@@ -190,10 +217,15 @@ function fail(input, r, triedBy) {
   if (r.error) { say('bad', 'Those numbers don’t work together', r.error); return; }
   const what = input.corner ? 'round the corner' : 'into the room';
   if (triedBy) { say('bad', `No way found, even ${fmt(triedBy)} wider`, 'So this width may not be what limits it. It isn’t a proof that nobody could do it.'); return; }
-  if (r.reason === 'start') { say('bad', 'No: it doesn’t fit along the hallway', 'Not with that gap on both sides.'); return; }
-  if (r.reason === 'garage') say('bad', input.corner ? 'No: it doesn’t fit in the hallway round the corner' : 'No: it doesn’t fit through that doorway and wholly into the room', 'Even straight on, not with that gap all round.');
-  else if (r.reason === 'cap') say('bad', `No way found ${what} in the time the search had`, 'It gave up before finishing, so this is a weaker no.');
-  else say('bad', `No way found to get it ${what}`, 'Not with that gap all round. That isn’t a proof that nobody could do it.');
+  const { hall: h, dev, margin: m } = input, w = dev.width + 2 * m, side = 'the chair or scooter with that gap on both sides';
+  const why = clashes([['The hallway', h.hallWidth, w, side], [input.corner ? 'The hallway round the corner' : 'The doorway', h.doorWidth, w, side],
+    ...(input.corner ? [] : [['The room’s depth', form.val('hD'), dev.length + m, 'the chair or scooter, straight in, with that gap in front of it']])], fmt);
+  const ex = isExample() ? ' This answer is for the example chair or scooter, not yours.' : '';
+  if (why) say('bad', `No way found to get it ${what}`, why + ex);
+  else if (r.reason === 'start') { say('bad', 'No way found to line it up in the hallway', 'Not with that gap on both sides.' + ex); return; }
+  else if (r.reason === 'cap') say('bad', `No way found ${what} before the search gave up`, 'It reached its size limit before finishing, so this is a weaker no.' + ex);
+  else say('bad', `No way found to get it ${what}`, 'Not with that gap all round. That isn’t a proof that nobody could do it.' + ex);
+  if (h.hallWidth < w && !input.corner) return;
   offer(input.corner ? 'How much wider would the hallway need to be?' : 'How wide would the doorway need to be?', () => widen(input));
 }
 function spare(dev, sc, start, segs) {
@@ -213,12 +245,15 @@ function show(input, r, by) {
   if (segs[0].k === 0 && segs[0].s > 1.2) { start = D.advance(...start, segs[0].dir * (segs[0].s - 1.2), 0); segs[0].s = 1.2; }
   const poses = framesOf(start, segs), n = r.shunts, gap = spare(dev, sc, start, segs), tight = gap < 0.05, example = isExample();
   const what = input.corner ? 'round the corner' : 'into the room';
-  const width = by && (input.corner ? `with both parts of the hallway ${fmt(by)} wider (${fmt(sc.w)} and ${fmt(sc.g)})` : `through a doorway ${fmt(sc.g)} wide, ${fmt(by)} more than yours`);
-  say(tight ? 'warn' : 'good', by ? `On paper, it would get ${what} ${width}` : `${tight ? 'Only just, on paper' : 'Yes, on paper'}: it gets ${what}`,
-    `${n === 0 ? 'In one go, without backing up.' : `Changing between forward and back ${times(n)}.`} The closest it comes to a wall or the door is about ${fmt(gap)}.`);
+  const width = by && (input.corner ? `with both parts of the hallway ${fmt(by, 1)} wider (${fmt(sc.w, 1)} and ${fmt(sc.g, 1)})` : `through a doorway ${fmt(sc.g, 1)} wide, ${fmt(by, 1)} more than yours`);
+  const hard = r.fiddly;
+  say(tight || hard ? 'warn' : 'good', by ? `On paper, it would get ${what} ${width}` : hard ? `Possible on paper, but only with fiddly driving` : `${tight ? 'Only just, on paper' : 'Yes, on paper'}: it gets ${what}`,
+    `${n === 0 ? 'In one go, without backing up.' : `Changing between forward and back ${times(n)}.`} The closest it comes to a wall or the door is about ${fmt(gap, -1)}.`);
+  if (hard) sayMore('It needs several changes of direction or moves of only a few centimetres. Don’t count on this in daily life.');
   if (by) sayMore('That’s the narrowest width tried where a way was found. Real life needs more room, so allow more before you build.');
   else if (tight) sayMore('That’s very tight: real steering is never this exact, and knuckles, feet and bags need room too. Try a bigger gap to keep, to see whether a more forgiving way exists.');
-  sayMore(example ? 'This answer is for the example chair or scooter, not yours: enter your own measurements.' : 'This is for a flat, empty floor. Try it for real before you buy or build.');
+  const sizes = `${input.dev.kind === 'scooter' ? 'a scooter' : 'a chair'} ${fmt(dev.W)} wide and ${fmt(dev.L)} long, a hallway ${fmt(sc.w)} wide and ${input.corner ? `${fmt(sc.g)} round the corner` : `a doorway ${fmt(sc.g)} wide`}`;
+  sayMore(example ? `This is for the example (${sizes}), not yours: enter your own measurements.` : `This is for ${sizes}, on a flat, empty floor. Try it for real before you buy or build.`);
   const steps = describe(input, dev, sc, start, segs);
   page.show({ input, dev, sc, poses, marks: steps.map((s) => Math.min(s.from, poses.length - 1)).concat(poses.length - 1) }, poses.length, steps);
 }
@@ -232,6 +267,7 @@ function stale(unitsOnly) {
 async function check() {
   const id = ++job; runner.cancel(); last = null; page.clear();
   const bad = form.problem(); if (bad) { say('bad', bad); return; }
+  const odd = unlikely(values()); if (odd) { say('bad', 'Check the sizes', odd); if (asked) page.bring(); return; }
   const input = read();
   try { M.makeDevice(input.dev); } catch (e) { fail(input, { error: tidyError(e) }); if (asked) page.bring(); return; }
   say('', 'Working it out…', 'Usually a few seconds.');
@@ -262,7 +298,7 @@ async function widen(input) {
   say('', `Found a way at ${fmt(hi)} wider`, 'Looking for the simplest one…');
   const full = await search(widened(input, hi));
   if (id !== job) return;
-  const r = full.ok && full.shunts <= good.shunts ? full : good;
+  const r = full.ok ? full : good;
   last = () => show(widened(input, hi), r, hi); last();
 }
 $('form').addEventListener('submit', (e) => { e.preventDefault(); asked = true; check(); });

@@ -23,11 +23,12 @@ export function showLen(m, unit) {
   }
   return String(+(m / UNIT[unit]).toFixed({ m: 3, cm: 1, in: 2 }[unit]));
 }
-// The same length inside a sentence.
-export function sayLen(m, unit) {
-  if (unit === 'm') return m < 0.995 ? `${Math.round(m * 100)} cm` : `${m.toFixed(2)} m`;
-  if (unit === 'cm') return `${Math.round(m * 100)} cm`;
-  if (unit === 'in') return `${Math.round(m / 0.0254 * 2) / 2} in`;
-  const i = Math.round(m / 0.0254), ft = Math.floor(i / 12);
+// The same length inside a sentence. dir: 1 rounds up (widths you need), -1 down (room to spare), 0 to the nearest.
+export function sayLen(m, unit, dir = 0) {
+  const round = (x) => (dir > 0 ? Math.ceil(x - 1e-6) : dir < 0 ? Math.floor(x + 1e-6) : Math.round(x));
+  if (unit === 'm') return m < 0.995 ? `${round(m * 100)} cm` : `${(round(m * 100) / 100).toFixed(2)} m`;
+  if (unit === 'cm') return `${round(m * 100)} cm`;
+  if (unit === 'in') return `${round(m / 0.0254 * 2) / 2} in`;
+  const i = round(m / 0.0254), ft = Math.floor(i / 12);
   return ft ? `${ft} ft${i % 12 ? ` ${i % 12} in` : ''}` : `${i} in`;
 }

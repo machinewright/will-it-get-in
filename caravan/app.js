@@ -1,6 +1,6 @@
 import { makeForm } from '../ui/form.js';
 import { makeRunner, noRoute } from '../ui/runner.js';
-import { makePage, $, say, sayMore, times, tidyError } from '../ui/page.js';
+import { makePage, $, say, sayMore, times, tidyError, clashes } from '../ui/page.js';
 import { CARS, CAR_IDS } from '../ui/cars.js';
 import * as P from '../ui/plan.js';
 const D = self.DriveIn, T = self.Trailer, runner = makeRunner('worker.js');
@@ -11,7 +11,8 @@ const VAN_IDS = [['tL', 'L'], ['tW', 'W'], ['tA', 'A'], ['tF', 'F']];
 const noteCar = () => { const p = CARS[$('preset').value]; $('presetNote').textContent = p ? p.note : ''; };
 const applyCar = () => { const p = CARS[$('preset').value]; noteCar(); if (p) for (const [id, k] of CAR_IDS) form.set(id, p[k]); };
 const applyVan = () => { const p = VANS[$('cpreset').value]; if (p) for (const [id, k] of VAN_IDS) form.set(id, p[k]); };
-const form = makeForm($('form'), { key: 'caravan', units: ['m', 'ft'], onEdit(el) {
+const form = makeForm($('form'), { key: 'caravan', units: ['m', 'ft'], onEdit(el, wrong) {
+  if (wrong) { job++; runner.cancel(); last = null; page.clear(); say('bad', wrong); return; }
   if (el.id === 'preset') applyCar(); else if (el.id === 'cpreset') applyVan();
   else if (CAR_IDS.some(([id]) => id === el.id)) { $('preset').value = ''; noteCar(); }
   else if (VAN_IDS.some(([id]) => id === el.id)) $('cpreset').value = '';
@@ -141,11 +142,15 @@ function describe(rig, scene, start, segs) {
   return out;
 }
 
-function fail(r) {
+function fail(r, input) {
   if (r.error) { say('bad', 'Those numbers don’t work together', r.error); return; }
-  if (r.reason === 'start') say('bad', 'No: the car and caravan don’t fit along the lane');
-  else if (r.reason === 'garage') say('bad', 'No: the caravan doesn’t fit through the gateway onto the drive', 'Even parked straight with 5 cm to spare. Check the gateway width, the room beside it and the drive length against the caravan’s width and length.');
-  else if (r.reason === 'cap') say('bad', 'No way found in the time the searches had', 'Even with only 5 cm to spare. They gave up rather than finishing, so this is a weaker no.');
+  const s = input.scene, t = input.rig.trailer, w = Math.max(t.width, 0) + 0.1;
+  const why = clashes([['The lane', s.laneWidth, Math.max(w, input.rig.car.width + 0.1), 'the wider of car and caravan, with 5 cm each side,'], ['The gateway', s.opening, w, 'the caravan with 5 cm each side'],
+    ['The drive’s length', s.garageDepth, t.bodyLength + 0.05, 'the caravan’s box with 5 cm behind it']], form.say);
+  if (why) say('bad', 'No way found to get it in', why);
+  else if (r.reason === 'start') say('bad', 'No way found to line the car and caravan up in the lane');
+  else if (r.reason === 'garage') say('bad', 'No way found to place the caravan on the drive', 'Parked straight with 5 cm to spare, something is in the way. Check the gateway width, the room beside it and the drive length against the caravan’s width and length.');
+  else if (r.reason === 'cap') say('bad', 'No way found before the searches gave up', 'Even with only 5 cm to spare. They reached their size limit before finishing, so this is a weaker no.');
   else say('bad', 'No way found to get it in', 'Even with only 5 cm to spare all round. A motor mover may still get it in.');
 }
 function show(r, input, gap) {
@@ -185,7 +190,7 @@ async function check() {
     const r = await search(input, gap);
     if (id !== job) return;
     if (r.ok) { last = () => show(r, input, gap); break; }
-    last = () => fail(r);
+    last = () => fail(r, input);
     if (r.error) break;
   }
   last();
