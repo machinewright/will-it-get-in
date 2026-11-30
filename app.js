@@ -59,22 +59,24 @@ const fmtUp = (cm) => (state.unit === 'in' ? `${(Math.ceil(cm / IN * 10 - 1e-6) 
 const fmtDown = (cm) => (state.unit === 'in' ? `${(Math.floor(cm / IN * 10 + 1e-6) / 10).toFixed(1)} in` : `${Math.floor(cm + 1e-6)} cm`);
 function valid(s) {
   const pos = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 5000;
-  if (!s || typeof s !== 'object' || !(s.kind in FIELDS) || !['cm', 'in'].includes(s.unit ?? 'cm')) return false;
+  if (!s || typeof s !== 'object' || !Object.hasOwn(FIELDS, s.kind) || !['cm', 'in'].includes(s.unit ?? 'cm')) return false;
+  if (s.spot !== undefined && (typeof s.spot !== 'object' || s.spot === null || Array.isArray(s.spot))) return false;
   if (![s.L ?? 1, s.D ?? 1, s.H ?? 1].every(pos)) return false;
   if (s.isSofa !== undefined && typeof s.isSofa !== 'boolean') return false;
   if (s.shape !== undefined && (typeof s.shape !== 'object' || s.shape === null || !Object.entries(s.shape).every(([k, v]) => SHAPE_KEYS.includes(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 5000))) return false;
   for (const [k, vals] of Object.entries(s.spot ?? {})) {
-    if (!(k in FIELDS) || typeof vals !== 'object' || vals === null) return false;
+    if (!Object.hasOwn(FIELDS, k) || typeof vals !== 'object' || vals === null) return false;
     for (const [key, v] of Object.entries(vals)) if (!FIELDS[k].some((f) => f[0] === key) || !(pos(v) || ((key === 'past' || (k === 'stairs' && key === 'b')) && v === 0))) return false;
   }
   return true;
 }
+const filled = (s) => (s && typeof s === 'object' ? Object.fromEntries(Object.entries(s).filter(([, v]) => v !== null)) : s); // an empty value counts as not given
 function load() {
   try {
     const m = location.hash.match(/^#c=(.+)$/);
-    if (m) { const s = JSON.parse(decodeURIComponent(m[1])); if (valid(s)) return { ...DEFAULT, ...s }; }
+    if (m) { const s = filled(JSON.parse(decodeURIComponent(m[1]))); if (valid(s)) return { ...DEFAULT, ...s }; }
   } catch { /* ignore */ }
-  try { const s = JSON.parse(localStorage.getItem('will-it-get-in')); if (valid(s)) return { ...DEFAULT, ...s }; } catch { /* ignore */ }
+  try { const s = filled(JSON.parse(localStorage.getItem('will-it-get-in'))); if (valid(s)) return { ...DEFAULT, ...s }; } catch { /* ignore */ }
   return structuredClone(DEFAULT);
 }
 const save = () => { try { localStorage.setItem('will-it-get-in', JSON.stringify(state)); } catch { /* private mode */ } };
