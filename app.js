@@ -1,3 +1,4 @@
+import './ui/print.js';
 import { corner, sideDoor, roomDoor, stairs } from './src/scene.js';
 import { reachOf } from './src/plan.js';
 import { makeView } from './src/view.js';
@@ -94,7 +95,7 @@ function renderForm() {
   for (const k of SHAPE_KEYS) { const v = state.shape?.[k] ?? DEFAULT.shape[k]; $('#' + k).value = shown(k, v, v === DEFAULT.shape[k]); }
   document.querySelectorAll('input[name=kind]').forEach((r) => { r.checked = r.value === state.kind; });
   $('#spotFields').innerHTML = FIELDS[state.kind].map(([key, letter, label, hint]) =>
-    `<label class="f"><span class="name"><b class="tag">${letter}</b>${label}</span><span class="hint">${hint}</span><span class="inp"><input id="f-${key}" data-key="${key}" autocomplete="off" inputmode="${key === 'n' ? 'numeric' : 'text'}" value="${esc(key === 'n' ? String(spotVal(state.kind, key)) : String(shown(key, spotVal(state.kind, key), state.spot[state.kind]?.[key] === undefined)))}">${key === 'n' ? '' : '<i class="suffix" aria-hidden="true"></i>'}</span></label>`).join('');
+    `<label class="f"><span class="name"><b class="tag">${letter}</b>${label}</span><span class="hint">${hint}</span><span class="inp"><input id="f-${key}" data-key="${key}" data-print="${label === 'Door opening' ? `${label}, ${hint}` : label}" autocomplete="off" inputmode="${key === 'n' ? 'numeric' : 'text'}" value="${esc(key === 'n' ? String(spotVal(state.kind, key)) : String(shown(key, spotVal(state.kind, key), state.spot[state.kind]?.[key] === undefined)))}">${key === 'n' ? '' : '<i class="suffix" aria-hidden="true"></i>'}</span></label>`).join('');
   $('#spotNote').textContent = NOTES[state.kind];
   $('#diagram').innerHTML = DIAGRAM[state.kind];
   document.querySelectorAll('.suffix').forEach((e) => { e.textContent = state.unit; });
@@ -276,6 +277,7 @@ const stepNow = () => stepT.reduce((c, t, i) => (t <= tNow + 1e-6 ? i : c), 0);
 function draw() {
   if (view) view.draw(poseAt(tNow)); $('#scrub').value = total ? Math.round((tNow / total) * 1000) : 0;
   const now = stepNow();
+  $('#scrub').setAttribute('aria-valuetext', total && stepT.length ? `Step ${now + 1} of ${stepT.length}` : '');
   [...$('#steps').children].forEach((li, i) => { li.classList.toggle('now', i === now); if (i === now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
 }
 const SPEED = 60; // cm (of box travel) per second

@@ -1,3 +1,4 @@
+import '../ui/print.js';
 import { makeForm } from '../ui/form.js';
 import { makeRunner, noRoute, widenUntilOk } from '../ui/runner.js';
 import { makePage, $, say, sayMore, offer, times, tidyError, clashes } from '../ui/page.js';
