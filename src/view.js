@@ -37,7 +37,7 @@ export function makeView(canvas, scene, dims) {
           const m = c - sg * d / 2, on = (s) => (ax ? solidAt(s, m) : solidAt(m, s));
           const e0 = on(from - d / 2) ? from - d : from, e1 = on(to + d / 2) ? to + d : to;
           const box = ax ? { x0: e0, x1: e1, y0: Math.min(c, c2), y1: Math.max(c, c2) } : { x0: Math.min(c, c2), x1: Math.max(c, c2), y0: e0, y1: e1 };
-          panels.push({ ax, c, sg, s0: from, s1: to, box });
+          panels.push({ ax, c, sg, s0: from, s1: to, box, of: b });
           from = null;
         }
       }
@@ -78,11 +78,15 @@ export function makeView(canvas, scene, dims) {
   // (Worked out once for each of the two views.)
   const splits = {};
   function splitFor(cam) {
-    return splits[mode] ??= panels.map((p) => {
+    if (splits[mode]) return splits[mode];
+    const split = splits[mode] = panels.map((p) => {
       const mid = p.ax ? [(p.s0 + p.s1) / 2, p.c, 0] : [p.c, (p.s0 + p.s1) / 2, 0], n = p.ax ? [0, p.sg, 0] : [p.sg, 0, 0];
       const towards = dot(n, sub(cam.eye, mid)) > 0;
-      return { p, towards, back: mode !== 'above' && towards && !hides(p, cam.eye) };
+      return { p, towards, hides: towards && hides(p, cam.eye) };
     });
+    // one piece of wall is drawn one way: if any side of it that faces you is in the way, all of it is cut
+    for (const s of split) s.back = mode !== 'above' && s.towards && !split.some((o) => o.p.of === s.p.of && o.hides);
+    return split;
   }
 
   // How far to zoom and where to centre so that everything drawn fits (the floor, the walls as high as they are drawn,
@@ -199,7 +203,7 @@ export function makeView(canvas, scene, dims) {
     }
   }
 
-  return { draw, setMode: (m) => { mode = m; }, setRoute: (poses) => { route = poses.flatMap((p) => boxFaces(p).V); track = poses.map((p) => [p.x, p.y]); } };
+  return { draw, setMode: (m) => { mode = m; }, setRoute: (poses) => { route = poses.flatMap((p) => boxFaces(p).V); track = poses.map((p) => [p.x, p.y]); if (Math.hypot(track.at(-1)[0] - track[0][0], track.at(-1)[1] - track[0][1]) < 40) track = []; } };
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
