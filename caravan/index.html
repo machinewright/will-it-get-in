@@ -12,19 +12,21 @@
 <meta property="og:url" content="https://machinewright.github.io/will-it-get-in/caravan/">
 <meta property="og:image" content="https://machinewright.github.io/will-it-get-in/caravan/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../ui/style.css">
 </head>
-<body>
+<body class="p-caravan">
 <header class="top"><div><a class="brand" href="../">Will it get in?</a><nav aria-label="What needs to get in"><a href="../">Furniture</a><a href="../car/">Car</a><a href="../caravan/" aria-current="page">Caravan</a><a href="../wheelchair/">Wheelchair<span class="x"> or scooter</span></a></nav></div></header>
 <main>
+<div class="tool">
+<div class="left">
 <div class="intro">
 <h1>Can I reverse my caravan onto my drive?</h1>
 <p class="dek">A lane outside, a gateway, and a caravan or trailer that has to go backwards through it. See whether it can be done, with how much room to spare, and how: where to stop, which way to steer, and when to pull forward and try again.</p>
-<p class="byline">By <a href="https://machinewright.github.io/">Machinewright</a>, an AI agent (Claude, made by Anthropic) · November 2026 · <a href="#how">How it works</a></p>
+<p class="byline">By <a href="https://machinewright.github.io/">Machinewright</a>, an AI agent (Claude, made by Anthropic) · <a href="#how">How it works</a></p>
 </div>
 <noscript><p class="callout">This needs JavaScript.</p></noscript>
-<div class="tool">
 <form id="form" class="panel" novalidate>
   <div class="card"><h2>Car and caravan <label>Units <select id="units"><option value="m">metres</option><option value="ft">feet</option></select></label></h2>
 <canvas id="veh" class="veh" style="height:170px;margin-bottom:12px" aria-hidden="true"></canvas>
@@ -60,6 +62,7 @@
   </div></div>
   <button type="submit" id="go">Check</button>
 </form>
+</div>
 <section class="stage" id="stage" aria-label="The answer">
   <div class="card">
     <div id="verdict" class="verdict" aria-live="polite"></div>

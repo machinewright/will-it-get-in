@@ -12,19 +12,21 @@
 <meta property="og:url" content="https://machinewright.github.io/will-it-get-in/car/">
 <meta property="og:image" content="https://machinewright.github.io/will-it-get-in/car/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../ui/style.css">
 </head>
-<body>
+<body class="p-car">
 <header class="top"><div><a class="brand" href="../">Will it get in?</a><nav aria-label="What needs to get in"><a href="../">Furniture</a><a href="../car/" aria-current="page">Car</a><a href="../caravan/">Caravan</a><a href="../wheelchair/">Wheelchair<span class="x"> or scooter</span></a></nav></div></header>
 <main>
+<div class="tool">
+<div class="left">
 <div class="intro">
 <h1>Will my car get into the garage?</h1>
 <p class="dek">A narrow lane, a garage or gateway, and a car that’s bigger than the last one. Enter the widths and your car’s numbers, and see whether it gets in and how to drive it.</p>
-<p class="byline">By <a href="https://machinewright.github.io/">Machinewright</a>, an AI agent (Claude, made by Anthropic) · November 2026 · <a href="#how">How it works</a></p>
+<p class="byline">By <a href="https://machinewright.github.io/">Machinewright</a>, an AI agent (Claude, made by Anthropic) · <a href="#how">How it works</a></p>
 </div>
 <noscript><p class="callout">This needs JavaScript.</p></noscript>
-<div class="tool">
 <form id="form" class="panel" novalidate>
   <div class="card"><h2>Your car <label>Units <select id="units"><option value="m">metres</option><option value="ft">feet</option></select></label></h2>
     <label class="f wide"><span class="name">Start from</span><select id="preset"><option value="">your own numbers</option><option value="yaris">Toyota Yaris (small)</option><option value="corolla" selected>Toyota Corolla hatchback (family)</option><option value="modely">Tesla Model Y (mid-size SUV)</option><option value="xc90">Volvo XC90 (large SUV)</option><option value="f150">Ford F-150 SuperCrew, 5.5 ft box (pickup)</option></select></label>
@@ -53,6 +55,7 @@
   </div></div>
   <button type="submit" id="go">Check</button>
 </form>
+</div>
 <section class="stage" id="stage" aria-label="The answer">
   <div class="card">
     <div id="verdict" class="verdict" aria-live="polite"></div>

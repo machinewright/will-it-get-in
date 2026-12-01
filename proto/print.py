@@ -1,7 +1,8 @@
 # The printed page: what was entered must be listed exactly as the form shows it, and only fields in use. Serve the repo's parent
 # on :8765, then run this. Uses the browsers' own beforeprint event; the PDF itself can only be made by Chromium.
 from playwright.sync_api import sync_playwright
-B = 'http://127.0.0.1:8765/sofa/'; bad = 0
+import os
+B = os.environ.get('URL', 'http://127.0.0.1:8765/sofa/'); bad = 0
 def ok(n, c, x=''):
     global bad; bad += not c; print('ok  ' if c else 'FAIL', n, '' if c else x)
 def rows(pg):
